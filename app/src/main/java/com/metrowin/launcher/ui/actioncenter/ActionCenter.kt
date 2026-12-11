@@ -365,6 +365,12 @@ fun ActionCenter(
                                 }
                             }
                         }
+                        if (arranging) {
+                            MetroText(
+                                stringResource(R.string.ac_arrange_hint), size = 14.sp, weight = FontWeight.Normal, color = colors.subtle, maxLines = Int.MAX_VALUE,
+                                modifier = Modifier.testTag("ac:arrange:hint"),
+                            )
+                        }
                         // The rest of the buttons open out, and turn in one after the other like the tiles of Start.
                         AnimatedVisibility(
                             expanded || arranging,
@@ -377,12 +383,6 @@ fun ActionCenter(
                                     QuickRow(row, shownStates, tap, timeout, ringer = ringer, firstIndex = rowIndex * QuickAction.SLOTS, connections = connections, onHold = holdButton)
                                 }
                             }
-                        }
-                        if (arranging) {
-                            MetroText(
-                                stringResource(R.string.ac_arrange_hint), size = 14.sp, weight = FontWeight.Normal, color = colors.subtle, maxLines = Int.MAX_VALUE,
-                                modifier = Modifier.testTag("ac:arrange:hint"),
-                            )
                         }
                         if (controls != null) ControlsBlock(controls, expanded)
                         if (media != null) MediaCard(media)

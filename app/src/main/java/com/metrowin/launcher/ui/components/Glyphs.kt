@@ -358,4 +358,34 @@ private fun build(glyph: Glyph): Spec = when (glyph) {
         stroke(circle(50f, 50f, 14f), "M50 12V24", "M50 76V88", "M12 50H24", "M76 50H88", "M23 23L32 32", "M68 68L77 77", "M77 23L68 32", "M32 68L23 77"),
         letter = "A", letterScale = 0.2f, letterDy = 0f,
     )
+    Glyph.Nfc -> spec(stroke(rect(16f, 16f, 68f, 68f, 12f), "M34 66V34L66 66V34"))
+    Glyph.QrCode -> spec(
+        stroke(rect(14f, 14f, 28f, 28f, 3f), rect(58f, 14f, 28f, 28f, 3f), rect(14f, 58f, 28f, 28f, 3f), "M58 58H72V72H58Z", "M74 74H86V86H74Z"),
+        fill(rect(23f, 23f, 10f, 10f, 1f), rect(67f, 23f, 10f, 10f, 1f), rect(23f, 67f, 10f, 10f, 1f)),
+    )
+    Glyph.DarkMode -> spec(stroke(circle(50f, 50f, 36f)), fill("M50 14A36 36 0 0 1 50 86Z"))
+    Glyph.NightLight -> spec(stroke("M10 50C24 26 76 26 90 50C76 74 24 74 10 50Z", circle(50f, 50f, 13f)))
+    Glyph.ReadMode -> spec(stroke("M12 24C26 20 40 24 50 30C60 24 74 20 88 24V78C74 74 60 78 50 84C40 78 26 74 12 78Z", "M50 30V84"))
+    Glyph.RefreshRate -> spec(stroke("M20 44A32 32 0 0 1 78 34", "M78 18V36H60", "M80 56A32 32 0 0 1 22 66", "M22 82V64H40"))
+    Glyph.SplitScreen -> spec(stroke(rect(16f, 14f, 68f, 31f, 4f), rect(16f, 55f, 68f, 31f, 4f)))
+    Glyph.QuickShare -> spec(stroke("M22 38H76L60 22", "M78 62H24L40 78"))
+    Glyph.Captions -> spec(stroke(rect(12f, 22f, 76f, 56f, 6f), "M44 40A10 10 0 1 0 44 60", "M74 40A10 10 0 1 0 74 60"))
+    Glyph.TvRemote -> spec(
+        stroke(rect(30f, 10f, 40f, 80f, 10f), circle(50f, 34f, 12f)),
+        fill(circle(42f, 62f, 4f), circle(58f, 62f, 4f), circle(42f, 74f, 4f), circle(58f, 74f, 4f)),
+    )
+    Glyph.Fan -> spec(
+        stroke(
+            circle(50f, 50f, 38f), circle(50f, 50f, 8f),
+            "M50 42C44 26 52 16 62 22C66 26 62 38 56 44",
+            "M58 50C74 44 84 52 78 62C74 66 62 62 56 56",
+            "M50 58C56 74 48 84 38 78C34 74 38 62 44 56",
+            "M42 50C26 56 16 48 22 38C26 34 38 38 44 44",
+        ),
+    )
+    Glyph.LiquidCooling -> spec(stroke("M50 12C50 12 22 46 22 64A28 28 0 0 0 78 64C78 46 50 12 50 12Z", "M36 66A14 14 0 0 0 50 78"))
+    Glyph.LightStrip -> spec(
+        stroke(rect(42f, 14f, 16f, 72f, 8f), "M22 30L32 36", "M20 50H32", "M22 70L32 64", "M78 30L68 36", "M80 50H68", "M78 70L68 64"),
+    )
+    Glyph.ChargeBypass -> spec(stroke(rect(18f, 26f, 56f, 48f, 5f), "M74 40H82V60H74", "M30 50H62", "M50 38L62 50L50 62"))
 }

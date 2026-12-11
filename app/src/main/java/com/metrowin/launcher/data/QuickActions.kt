@@ -71,14 +71,37 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
     /** The voice recorder, the notes and the calculator of the launcher, opened with the page turn (see [miniApp]). */
     Recorder("recorder", R.string.qa_recorder, Glyph.Mic),
     Notes("notes", R.string.qa_notes, Glyph.Notes),
-    Calculator("calculator", R.string.qa_calculator, Glyph.Calculator);
+    Calculator("calculator", R.string.qa_calculator, Glyph.Calculator),
+
+    /** Phone Quick Settings and hardware settings tabs. */
+    Nfc("nfc", R.string.qa_nfc, Glyph.Nfc),
+    DarkMode("darkmode", R.string.qa_dark_mode, Glyph.DarkMode),
+    NightLight("nightlight", R.string.qa_night_light, Glyph.NightLight),
+    ReadMode("readmode", R.string.qa_read_mode, Glyph.ReadMode),
+    BatterySaver("batterysaver", R.string.qa_battery_saver, Glyph.Battery),
+    RefreshRate("refreshrate", R.string.qa_refresh_rate, Glyph.RefreshRate),
+    QrScanner("qrscanner", R.string.qa_qr_scanner, Glyph.QrCode),
+    QuickShare("quickshare", R.string.qa_quick_share, Glyph.QuickShare),
+    LiveCaption("livecaption", R.string.qa_live_caption, Glyph.Captions),
+    SplitScreen("splitscreen", R.string.qa_split_screen, Glyph.SplitScreen),
+    TvRemote("tvremote", R.string.qa_tv_remote, Glyph.TvRemote),
+    ScreenPinning("screenpinning", R.string.qa_screen_pinning, Glyph.Lock),
+    CoolingFan("coolingfan", R.string.qa_cooling_fan, Glyph.Fan),
+    LiquidCooling("liquidcooling", R.string.qa_liquid_cooling, Glyph.LiquidCooling),
+    LightStrip("lightstrip", R.string.qa_light_strip, Glyph.LightStrip),
+    ChargeSeparation("chargeseparation", R.string.qa_charge_separation, Glyph.ChargeBypass),
+    GameSpace("gamespace", R.string.qa_game_space, Glyph.Games),
+    ConsoleCast("videoscreen", R.string.qa_console_cast, Glyph.Cast);
 
     companion object {
         /** The four buttons on top until the user chooses others. */
         val defaults = listOf(Wifi, Ringer, Bluetooth, Flashlight)
 
         /** The buttons that can be kept on Start as a switch: the ones that have a state to show. */
-        val toggles = listOf(Wifi, Ringer, Bluetooth, Airplane, MobileData, Flashlight, QuietHours, QuietTimed, Rotation, Location, AutoBrightness)
+        val toggles = listOf(
+            Wifi, Ringer, Bluetooth, Airplane, MobileData, Flashlight, QuietHours, QuietTimed, Rotation, Location, AutoBrightness,
+            Nfc, DarkMode, NightLight, ReadMode, BatterySaver, CoolingFan, LightStrip, ChargeSeparation,
+        )
 
         /** What the four buttons were in earlier versions: nobody chose those, so they move on to the current default. */
         private val previousDefaults = setOf(
@@ -124,6 +147,19 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
             NavBar -> Settings.ACTION_ACCESSIBILITY_SETTINGS
             Screenshot -> Settings.ACTION_ACCESSIBILITY_SETTINGS
             DeviceSettings -> Settings.ACTION_DEVICE_INFO_SETTINGS
+            Nfc -> Settings.ACTION_NFC_SETTINGS
+            DarkMode, NightLight, ReadMode, RefreshRate -> Settings.ACTION_DISPLAY_SETTINGS
+            BatterySaver, ChargeSeparation -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+            QrScanner -> MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA
+            QuickShare -> Settings.ACTION_BLUETOOTH_SETTINGS
+            LiveCaption -> Settings.ACTION_CAPTIONING_SETTINGS
+            SplitScreen -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            TvRemote, ConsoleCast -> Settings.ACTION_CAST_SETTINGS
+            ScreenPinning -> Settings.ACTION_SECURITY_SETTINGS
+            CoolingFan -> "cn.nubia.fan.action.FAN_SETTINGS"
+            LiquidCooling -> "cn.nubia.fan.action.LIQUID_COOLING_SETTINGS"
+            LightStrip -> "cn.nubia.action.FAN_SETTINGS"
+            GameSpace -> Settings.ACTION_APPLICATION_SETTINGS
         }
 
         /**
@@ -251,6 +287,22 @@ class QuickActionsController(private val context: Context) {
             QuickAction.AutoBrightness ->
                 asked(action) ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) ==
                     Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
+            QuickAction.Nfc -> asked(action) ?: android.nfc.NfcAdapter.getDefaultAdapter(context)?.isEnabled
+            QuickAction.DarkMode ->
+                asked(action) ?: ((context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES)
+            QuickAction.NightLight ->
+                asked(action) ?: (Settings.Secure.getInt(context.contentResolver, "night_display_activated", 0) == 1)
+            QuickAction.ReadMode ->
+                Settings.Global.getInt(context.contentResolver, "read_mode_global", -1).takeIf { it >= 0 }?.let { it == 1 }
+            QuickAction.BatterySaver ->
+                asked(action) ?: context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode
+            QuickAction.CoolingFan ->
+                Settings.Global.getInt(context.contentResolver, "game_fan_off_on", -1).takeIf { it >= 0 }?.let { it == 1 }
+            QuickAction.LightStrip ->
+                Settings.Global.getInt(context.contentResolver, "switch_main_lamp_enable", -1).takeIf { it >= 0 }?.let { it == 1 }
+            QuickAction.ChargeSeparation ->
+                Settings.Global.getInt(context.contentResolver, "charge_separation_switch", -1).takeIf { it >= 0 }?.let { it == 1 }
             else -> null
         }
     }.getOrNull()
@@ -413,10 +465,86 @@ class QuickActionsController(private val context: Context) {
             QuickAction.Cast -> Settings.ACTION_CAST_SETTINGS
             QuickAction.Camera -> MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA
             // Not screens of Android: the launcher opens its own settings and the recent apps itself (see LauncherApp).
-            QuickAction.LauncherSettings, QuickAction.Recents, QuickAction.Screenshot, QuickAction.NavBar -> return false
+            QuickAction.LauncherSettings, QuickAction.Recents, QuickAction.Screenshot, QuickAction.NavBar, QuickAction.SplitScreen, QuickAction.Ringer -> return false
             QuickAction.DeviceSettings -> Settings.ACTION_SETTINGS
             QuickAction.ScreenTimeout, QuickAction.AutoBrightness, QuickAction.Rotation -> return false
             QuickAction.Recorder, QuickAction.Notes, QuickAction.Calculator -> return false
+            QuickAction.Nfc -> {
+                if (!start(Settings.ACTION_NFC_SETTINGS)) start(Settings.ACTION_WIRELESS_SETTINGS)
+                return false
+            }
+            QuickAction.DarkMode -> {
+                if (!startComponent("com.android.settings", "com.android.settings.Settings\$DarkThemeSettingsActivity")) start(Settings.ACTION_DISPLAY_SETTINGS)
+                return false
+            }
+            QuickAction.NightLight -> {
+                if (!start("android.settings.NIGHT_DISPLAY_SETTINGS")) start(Settings.ACTION_DISPLAY_SETTINGS)
+                return false
+            }
+            QuickAction.ReadMode -> {
+                if (!startComponent("com.android.settings", "com.android.settings.Settings\$ReadModeSettingsActivity")) start(Settings.ACTION_DISPLAY_SETTINGS)
+                return false
+            }
+            QuickAction.BatterySaver -> {
+                if (!start("com.zte.powersavemode.intent.action.PowerSaveModeActivity") && !start(Settings.ACTION_BATTERY_SAVER_SETTINGS)) start(Intent.ACTION_POWER_USAGE_SUMMARY)
+                return false
+            }
+            QuickAction.RefreshRate -> {
+                if (!startComponent("com.android.settings", "com.android.settings.Settings\$ScreenRefreshRateSettingsActivity") &&
+                    !start("cn.nubia.gamecenter.settings.action.GAME_REFRESH_RATE")
+                ) start(Settings.ACTION_DISPLAY_SETTINGS)
+                return false
+            }
+            QuickAction.QrScanner -> {
+                val configured = runCatching { Settings.Secure.getString(context.contentResolver, "show_qr_code_scanner_setting") }.getOrNull()
+                    ?.let(android.content.ComponentName::unflattenFromString)
+                val launched = (configured != null && startComponent(configured.packageName, configured.className)) ||
+                    startComponent("com.google.android.gms", "com.google.android.gms.mlkit.barcode.ui.PlatformBarcodeScanningActivityProxy") ||
+                    startComponent("com.google.android.gms", "com.google.android.gms.mlkit.barcode.v2.ScannerActivity") ||
+                    start(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                if (!launched) start(Settings.ACTION_SETTINGS)
+                return false
+            }
+            QuickAction.QuickShare -> {
+                if (!startComponent("com.google.android.gms", "com.google.android.gms.nearby.sharing.main.MainActivity")) start(Settings.ACTION_BLUETOOTH_SETTINGS)
+                return false
+            }
+            QuickAction.LiveCaption -> {
+                if (!start("com.android.settings.action.live_caption") && !start(Settings.ACTION_CAPTIONING_SETTINGS)) start(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                return false
+            }
+            QuickAction.TvRemote -> {
+                if (!openApp("com.google.android.videos")) start(Settings.ACTION_CAST_SETTINGS)
+                return false
+            }
+            QuickAction.ScreenPinning -> Settings.ACTION_SECURITY_SETTINGS
+            QuickAction.CoolingFan -> {
+                if (!start("cn.nubia.fan.action.FAN_SETTINGS") && !startComponent("cn.nubia.fan", "cn.nubia.fan.components.GameFanSettingsActivity")) start(Settings.ACTION_SETTINGS)
+                return false
+            }
+            QuickAction.LiquidCooling -> {
+                if (!start("cn.nubia.fan.action.LIQUID_COOLING_SETTINGS") &&
+                    !startComponent("cn.nubia.fan", "cn.nubia.fan.components.LiquidCoolingSettingActivity") &&
+                    !start("cn.nubia.fan.action.FAN_SETTINGS")
+                ) start(Settings.ACTION_SETTINGS)
+                return false
+            }
+            QuickAction.LightStrip -> {
+                if (!start("cn.nubia.action.FAN_SETTINGS") && !startComponent("cn.nubia.colorfullight", "cn.nubia.colorfullight.activity.ColorFulLightSettingsActivity")) start(Settings.ACTION_DISPLAY_SETTINGS)
+                return false
+            }
+            QuickAction.ChargeSeparation -> {
+                if (!start("com.zte.powersavemode.intent.action.PowerSaveModeActivity") && !start(Intent.ACTION_POWER_USAGE_SUMMARY)) start(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+                return false
+            }
+            QuickAction.GameSpace -> {
+                if (!startComponent("cn.nubia.gamelauncher", "cn.nubia.gamelauncher.activity.GameSpaceActivity") && !openApp("cn.nubia.gamelauncher")) start(Settings.ACTION_APPLICATION_SETTINGS)
+                return false
+            }
+            QuickAction.ConsoleCast -> {
+                if (!startComponent("cn.nubia.touping", "cn.nubia.touping.HomeActivity") && !openApp("cn.nubia.touping")) start(Settings.ACTION_CAST_SETTINGS)
+                return false
+            }
         }
         if (!start(intentAction)) start(Settings.ACTION_SETTINGS)
         return false
@@ -452,6 +580,9 @@ class QuickActionsController(private val context: Context) {
 
     private fun start(intentAction: String): Boolean =
         runCatching { context.startActivity(Intent(intentAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+    private fun startComponent(pkg: String, cls: String): Boolean =
+        runCatching { context.startActivity(Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 }
 
 /** Puts the flashlight out, from the alarm that was set when it was lit. Nothing happens when the phone has no flashlight. */

@@ -294,6 +294,7 @@ internal class OverlayActionCenter(context: Context, private val host: () -> Con
                         QuickAction.LauncherSettings -> go(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_SETTINGS, true))
                         QuickAction.Screenshot -> system { LockAccessibilityService.perform(SystemAction.Screenshot) }
                         QuickAction.Recents -> system(LockAccessibilityService::recents)
+                        QuickAction.SplitScreen -> system { LockAccessibilityService.perform(SystemAction.SplitScreen) }
                         else -> {
                             // The flashlight and the quiet hours switch on the spot and the panel stays; anything else opens a screen.
                             if (quick.activate(action, settings.dndMinutes, settings.torchAutoOffMin, settings.torchStrength, settings.vpnApp)) {

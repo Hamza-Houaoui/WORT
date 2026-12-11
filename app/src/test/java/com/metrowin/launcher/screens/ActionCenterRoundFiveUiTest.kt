@@ -58,7 +58,9 @@ class ActionCenterRoundFiveUiTest : ScreenshotBase() {
         capture("action_center_arrange")
         compose.onNodeWithTag("ac:arrange:hint").assertExists()
         // The last button goes to the first place.
+        scrollIntoView("quick:${start.last().id}")
         compose.onNodeWithTag("quick:${start.last().id}").performClick()
+        scrollIntoView("quick:${start.first().id}")
         compose.onNodeWithTag("quick:${start.first().id}").performClick()
         assertEquals(QuickAction.move(start, start.lastIndex, 0), saved)
     }

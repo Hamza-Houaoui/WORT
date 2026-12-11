@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="qa_nfc">NFC</string>
+    <string name="qa_dark_mode">Dark theme</string>
+    <string name="qa_night_light">Night Light</string>
+    <string name="qa_read_mode">Read mode</string>
+    <string name="qa_battery_saver">Battery Saver</string>
+    <string name="qa_refresh_rate">Refresh rate</string>
+    <string name="qa_qr_scanner">QR scanner</string>
+    <string name="qa_quick_share">Quick Share</string>
+    <string name="qa_live_caption">Live Caption</string>
+    <string name="qa_split_screen">Split screen</string>
+    <string name="qa_tv_remote">TV Remote</string>
+    <string name="qa_screen_pinning">Screen pinning</string>
+    <string name="qa_cooling_fan">Cooling fan</string>
+    <string name="qa_liquid_cooling">Liquid cooling</string>
+    <string name="qa_light_strip">Light strip</string>
+    <string name="qa_charge_separation">Charge bypass</string>
+    <string name="qa_game_space">Game Space</string>
+    <string name="qa_console_cast">Console cast</string>
+</resources>

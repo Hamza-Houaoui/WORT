@@ -314,4 +314,8 @@ enum class Glyph {
 
     /** A phone with a gear in it: the settings of Android. */
     DeviceSettings,
+
+    /** Extra phone and hardware Quick Settings glyphs. */
+    Nfc, QrCode, DarkMode, NightLight, ReadMode, RefreshRate, SplitScreen, QuickShare, Captions, TvRemote,
+    Fan, LiquidCooling, LightStrip, ChargeBypass,
 }

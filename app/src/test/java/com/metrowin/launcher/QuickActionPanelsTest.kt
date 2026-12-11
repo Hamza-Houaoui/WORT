@@ -42,4 +42,13 @@ class QuickActionPanelsTest {
         assertEquals(QuickAction.MobileData, com.metrowin.launcher.data.SystemCommands.of("mobile data")?.action)
         assertEquals(QuickAction.MobileData, com.metrowin.launcher.data.SystemCommands.of("spegni dati mobili")?.action)
     }
+
+    @Test
+    fun phoneAndHardwareButtonsOpenTheirSettingsTabs() {
+        assertEquals("android.settings.NFC_SETTINGS", started(QuickAction.Nfc))
+        assertEquals("android.settings.NIGHT_DISPLAY_SETTINGS", started(QuickAction.NightLight))
+        assertEquals("cn.nubia.fan.action.FAN_SETTINGS", started(QuickAction.CoolingFan))
+        assertEquals("cn.nubia.fan.action.LIQUID_COOLING_SETTINGS", started(QuickAction.LiquidCooling))
+        assertEquals("cn.nubia.action.FAN_SETTINGS", started(QuickAction.LightStrip))
+    }
 }

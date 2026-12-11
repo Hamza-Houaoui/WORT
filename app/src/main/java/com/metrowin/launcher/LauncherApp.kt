@@ -2005,6 +2005,9 @@ fun LauncherApp(vm: LauncherViewModel) {
                                 // The panel goes first, so that the recent apps do not open behind it.
                                 panel.close()
                                 perform(GestureAction.Recents)
+                            } else if (action == QuickAction.SplitScreen) {
+                                panel.close()
+                                perform(GestureAction.SplitScreen)
                             } else {
                                 // The flashlight and the quiet hours switch on the spot and the panel stays; anything else opens a screen.
                                 val inPlace = vm.activateQuickAction(action)

@@ -14,6 +14,7 @@ object ShizukuButtons {
     /** The buttons that have a command, in the order the Terminal lists them. */
     val direct = listOf(
         QuickAction.Wifi, QuickAction.Bluetooth, QuickAction.Airplane, QuickAction.MobileData, QuickAction.Location,
+        QuickAction.Nfc, QuickAction.DarkMode, QuickAction.NightLight, QuickAction.BatterySaver,
         QuickAction.QuietHours, QuickAction.QuietTimed, QuickAction.Rotation, QuickAction.AutoBrightness,
         QuickAction.ScreenTimeout, QuickAction.Brightness, QuickAction.Recents, QuickAction.Screenshot,
     )
@@ -39,6 +40,10 @@ object ShizukuButtons {
             QuickAction.Airplane -> toggle("cmd", "connectivity", "airplane-mode", enableWord(toOn))
             QuickAction.MobileData -> toggle("svc", "data", enableWord(toOn))
             QuickAction.Location -> toggle("cmd", "location", "set-location-enabled", toOn.toString())
+            QuickAction.Nfc -> toggle("svc", "nfc", enableWord(toOn))
+            QuickAction.DarkMode -> toggle("cmd", "uimode", "night", if (toOn) "yes" else "no")
+            QuickAction.NightLight -> toggle("settings", "put", "secure", "night_display_activated", if (toOn) "1" else "0")
+            QuickAction.BatterySaver -> toggle("settings", "put", "global", "low_power", if (toOn) "1" else "0")
             QuickAction.QuietHours, QuickAction.QuietTimed -> toggle("cmd", "notification", "set_dnd", if (toOn) "priority" else "off")
             // On means the rotation is locked.
             QuickAction.Rotation -> toggle("settings", "put", "system", "accelerometer_rotation", if (toOn) "0" else "1")
