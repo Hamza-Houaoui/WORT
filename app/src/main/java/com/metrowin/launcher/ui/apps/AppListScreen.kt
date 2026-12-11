@@ -493,12 +493,16 @@ fun AppListScreen(
                 }
             }
             for (r in rows) {
-                if (r is ListRow.App) batch += r else { flush(); add(r) }
+                when (r) {
+                    is ListRow.App -> batch += r
+                    is ListRow.Header -> Unit
+                    else -> { flush(); add(r) }
+                }
             }
             flush()
         }
     }
-    val gridRowHeight = ((LocalConfiguration.current.screenHeightDp - 140).dp / gridRows.coerceIn(4, 8)).coerceIn(72.dp, 160.dp)
+    val gridRowHeight = ((LocalConfiguration.current.screenHeightDp - 120).dp / gridRows.coerceIn(4, 8)).coerceIn(68.dp, 108.dp)
     // Scrolling the list puts the keyboard away, and a new search starts from the top.
     val focus = LocalFocusManager.current
     LaunchedEffect(listState, focus) {
@@ -703,9 +707,9 @@ private fun AppGridRow(
     onLongPress: (item: AppItem, top: Float, height: Float) -> Unit,
     picked: Set<String>?,
 ) {
-    val iconSize = if (columns >= 6) 38.dp else if (columns == 5) 42.dp else 46.dp
+    val iconSize = (rowHeight - 28.dp).coerceIn(40.dp, 64.dp)
     Row(
-        Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 10.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -725,7 +729,7 @@ private fun AppGridRow(
                         onClick = { onLaunch(entry.item) },
                         onLongClick = { onLongPress(entry.item, top, height) },
                     )
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                    .padding(horizontal = 1.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -736,11 +740,11 @@ private fun AppGridRow(
                 }
                 MetroText(
                     entry.item.label,
-                    size = 12.sp,
+                    size = 11.sp,
                     weight = FontWeight.Normal,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
         }
