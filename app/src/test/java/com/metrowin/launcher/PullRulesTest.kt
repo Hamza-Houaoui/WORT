@@ -56,6 +56,18 @@ class PullRulesTest {
     }
 
     @Test
+    fun pullingDownOnAnOpenPanelExpandsTheQuickButtons() {
+        val panel = PullPanel(CoroutineScope(Dispatchers.Unconfined), travelPx = 1000f, density = 1f, initialProgress = 1f)
+        var expanded = 0
+        val push = pushUpConnection(panel, deadZonePx = 32f, pullDownPx = 48f) { expanded++ }
+        val finger = NestedScrollSource.UserInput
+        push.onPostScroll(Offset.Zero, Offset(0f, 20f), finger)
+        assertEquals(0, expanded)
+        push.onPostScroll(Offset.Zero, Offset(0f, 30f), finger)
+        assertEquals(1, expanded)
+    }
+
+    @Test
     fun aGentleSpeedDoesNotOverrideTheDistance() {
         assertFalse(open(pulledDp = 60f, velocity = 100f))
         assertTrue(open(pulledDp = 300f, velocity = -100f))

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import com.metrowin.launcher.data.QuickAction
 import com.metrowin.launcher.ui.actioncenter.ActionCenter
 import com.metrowin.launcher.ui.actioncenter.ActionControls
@@ -100,5 +101,24 @@ class ActionCenterRoundFiveUiTest : ScreenshotBase() {
         assertEquals(1, allSettings)
         assertEquals(true, QuickAction.DeviceSettings.glyph != QuickAction.LauncherSettings.glyph)
         assertEquals(true, QuickAction.DeviceSettings in QuickAction.order(emptyList()))
+    }
+
+    @Test
+    fun swipingDownOnTheQuickRowOrTheOpenPanelOpensTheRestOfTheButtons() {
+        val start = QuickAction.order(emptyList())
+        show { Center(start, onOrder = {}) }
+        advance(300)
+        compose.onAllNodesWithTag("ac:arrange").assertCountEquals(0)
+        compose.onNodeWithTag("quick:${start.first().id}").performTouchInput { swipeDown() }
+        advance(400)
+        compose.onNodeWithTag("ac:arrange").assertExists()
+        compose.onNodeWithTag("quick:${start.last().id}").assertExists()
+        // Collapse and verify swiping down on the empty area of the panel expands them too.
+        compose.onNodeWithTag("ac:expand").performClick()
+        advance(400)
+        compose.onAllNodesWithTag("ac:arrange").assertCountEquals(0)
+        compose.onNodeWithTag("ac:list").performTouchInput { swipeDown() }
+        advance(400)
+        compose.onNodeWithTag("ac:arrange").assertExists()
     }
 }

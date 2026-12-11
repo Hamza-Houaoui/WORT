@@ -133,11 +133,19 @@ fun pullDownConnection(panel: PullPanel, startScroll: ScrollState, blocked: () -
  * the panel down again before the list moves). The panel waits for the finger to go [deadZonePx] past the end of the list, so a list
  * scrolled to its end does not take the panel with it.
  */
-fun pushUpConnection(panel: PullPanel, deadZonePx: Float): NestedScrollConnection = object : NestedScrollConnection {
+fun pushUpConnection(
+    panel: PullPanel,
+    deadZonePx: Float,
+    pullDownPx: Float = deadZonePx,
+    onPullDown: (() -> Unit)? = null,
+): NestedScrollConnection = object : NestedScrollConnection {
     private var holding = false
 
     /** How far the finger went past the end of the list, before the panel follows. */
     private var pushed = 0f
+
+    /** How far the finger pulled down past the top of an already-open panel, to open out the rest of the buttons. */
+    private var pulled = 0f
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || !holding) return Offset.Zero
@@ -146,10 +154,20 @@ fun pushUpConnection(panel: PullPanel, deadZonePx: Float): NestedScrollConnectio
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (consumed.y != 0f) pulled = 0f
         if (available.y >= 0f) {
             pushed = 0f
+            if (!holding && panel.progress >= 1f && onPullDown != null && available.y > 0f) {
+                pulled += available.y
+                if (pulled >= pullDownPx) {
+                    pulled = 0f
+                    onPullDown()
+                }
+                return Offset(0f, available.y)
+            }
             return Offset.Zero
         }
+        pulled = 0f
         if (!holding) {
             pushed -= available.y
             if (pushed < deadZonePx) return Offset.Zero
@@ -161,6 +179,7 @@ fun pushUpConnection(panel: PullPanel, deadZonePx: Float): NestedScrollConnectio
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         pushed = 0f
+        pulled = 0f
         if (!holding) return Velocity.Zero
         holding = false
         panel.release(available.y)

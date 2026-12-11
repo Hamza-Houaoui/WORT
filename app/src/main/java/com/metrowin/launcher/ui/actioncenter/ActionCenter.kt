@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -255,8 +256,19 @@ fun ActionCenter(
     val shownStates = if (arranging) QuickAction.entries.associateWith { it == picked } else baseStates
     val listed = remember(notifications, groupConversations) { NotificationGroups.build(notifications, groupConversations) }
     var openGroups by remember { mutableStateOf(emptySet<String>()) }
-    val dead = PullRules.PUSH_UP_DEAD_DP * LocalDensity.current.density
-    val pushUp = remember(panel, dead) { pushUpConnection(panel, dead) }
+    val density = LocalDensity.current.density
+    val dead = PullRules.PUSH_UP_DEAD_DP * density
+    val expandPull = PullRules.MIN_FLING_DP * density
+    LaunchedEffect(panel.isShown) {
+        if (!panel.isShown) {
+            expanded = false
+            arranging = false
+            picked = null
+        }
+    }
+    val expandIcons by rememberUpdatedState { if (!expanded) expanded = true }
+    val pushUp = remember(panel, dead, expandPull) { pushUpConnection(panel, dead, expandPull) { expandIcons() } }
+    var outerPull by remember { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalMessageLines provides messageLines) {
     Box(
         modifier
@@ -268,8 +280,22 @@ fun ActionCenter(
             // Dragging on the buttons and the headings, which do not scroll, moves the panel too.
             .draggable(
                 orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta -> panel.dragByPx(delta) },
-                onDragStopped = { velocity -> panel.release(velocity) },
+                state = rememberDraggableState { delta ->
+                    if (panel.progress >= 1f && delta > 0f && !expanded) {
+                        outerPull += delta
+                        if (outerPull >= expandPull) {
+                            outerPull = 0f
+                            expanded = true
+                        }
+                    } else {
+                        outerPull = 0f
+                        panel.dragByPx(delta)
+                    }
+                },
+                onDragStopped = { velocity ->
+                    outerPull = 0f
+                    panel.release(velocity)
+                },
             )
             // Swallow touches so Start underneath does not react.
             .pointerInput(Unit) { detectTapGestures { } },
@@ -281,7 +307,7 @@ fun ActionCenter(
         ) {
             // The buttons, the sliders and the notifications are one list that scrolls together: on a short screen or with big
             // text the notifications are reached by scrolling, not squeezed out of the panel.
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ac:list")) {
                 item(key = "quick") {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         PanelClock(clockHours, Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
