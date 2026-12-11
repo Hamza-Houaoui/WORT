@@ -1058,7 +1058,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
      */
     fun activateQuickAction(action: QuickAction): Boolean {
         val inPlace = quickActions.activate(action, _settings.value.dndMinutes, _settings.value.torchAutoOffMin, _settings.value.torchStrength, _settings.value.vpnApp)
-        if ((action == QuickAction.QuietHours || action == QuickAction.QuietTimed) && !inPlace) tell(R.string.qa_quiet_allow)
+        if (action == QuickAction.Ringer) _controls.value = _controls.value.copy(ringer = sound.ringer())
+        if ((action == QuickAction.QuietHours || action == QuickAction.QuietTimed || action == QuickAction.Ringer) && !inPlace) tell(R.string.qa_quiet_allow)
         return inPlace
     }
 

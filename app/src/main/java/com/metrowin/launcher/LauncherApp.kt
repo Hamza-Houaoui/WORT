@@ -1981,6 +1981,7 @@ fun LauncherApp(vm: LauncherViewModel) {
                         order = QuickAction.order(settings.quickActions),
                         onOrder = vm::setQuickOrder,
                         clockHours = settings.clockHours,
+                        ringer = panelControls.ringer,
                         states = quickStates,
                         timeout = screenTimeout,
                         notifications = notifications,

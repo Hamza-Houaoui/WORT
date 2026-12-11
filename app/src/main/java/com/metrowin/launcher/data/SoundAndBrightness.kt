@@ -12,7 +12,9 @@ import kotlin.math.roundToInt
 enum class RingerMode(@param:StringRes val label: Int) {
     Normal(R.string.ringer_sound),
     Vibrate(R.string.ringer_vibrate),
-    Silent(R.string.ringer_silent),
+    Silent(R.string.ringer_silent);
+
+    fun next(): RingerMode = entries[(ordinal + 1) % entries.size]
 }
 
 /** Fractions and steps of a level that goes from 0 to [max]. Pure, so it is tested with numbers. */

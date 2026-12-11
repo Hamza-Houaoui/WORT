@@ -39,12 +39,12 @@ class PanelControlsUiTest : ScreenshotBase() {
     private val log = mutableListOf<String>()
 
     @Composable
-    private fun Center(controls: ActionControls?) {
+    private fun Center(controls: ActionControls?, onAction: (QuickAction) -> Unit = {}) {
         ActionCenter(
-            slots = listOf(QuickAction.Wifi, QuickAction.Bluetooth, QuickAction.Screenshot, QuickAction.Flashlight),
+            slots = listOf(QuickAction.Wifi, QuickAction.Ringer, QuickAction.Bluetooth, QuickAction.Screenshot),
             states = emptyMap(), notifications = emptyList(), appsByPackage = emptyMap(), hasNotificationAccess = true,
             panel = rememberPullPanel(initialProgress = 1f),
-            onAction = {}, onAllSettings = {}, onOpenNotification = {}, onDismissNotification = {},
+            onAction = onAction, onAllSettings = {}, onOpenNotification = {}, onDismissNotification = {},
             onClearAll = {}, onTurnOnNotificationAccess = {}, onClose = {}, controls = controls,
         )
     }
@@ -56,17 +56,23 @@ class PanelControlsUiTest : ScreenshotBase() {
     )
 
     @Test
-    fun theActionCenterHasTheSlidersAndTheSoundButtons() {
+    fun theActionCenterHasTheSlidersAndTheCyclingRingerButton() {
         log.clear()
-        show { Center(controls()) }
+        var mode by mutableStateOf(RingerMode.Normal)
+        show {
+            Center(
+                controls = controls(ringer = mode),
+                onAction = { if (it == QuickAction.Ringer) { mode = mode.next(); log += "ringer:${mode.name}" } },
+            )
+        }
         advance(500)
         capture("action_center_controls")
         compose.onNodeWithTag("ac:volume").assertExists()
         compose.onNodeWithTag("ac:brightness").assertExists()
-        compose.onNodeWithTag("ac:ringer:Normal").assertExists()
-        compose.onNodeWithTag("ac:ringer:Vibrate").performClick()
-        compose.onNodeWithTag("ac:ringer:Silent").performClick()
-        assertEquals(listOf("ringer:Vibrate", "ringer:Silent"), log)
+        compose.onNodeWithTag("quick:ringer").performClick()
+        compose.onNodeWithTag("quick:ringer").performClick()
+        compose.onNodeWithTag("quick:ringer").performClick()
+        assertEquals(listOf("ringer:Vibrate", "ringer:Silent", "ringer:Normal"), log)
     }
 
     @Test
@@ -89,10 +95,10 @@ class PanelControlsUiTest : ScreenshotBase() {
     }
 
     @Test
-    fun aPhoneWithoutASoundModeShowsNoButtons() {
+    fun theSimOperatorLineIsHidden() {
         show { Center(controls(ringer = null)) }
         advance(500)
-        compose.onAllNodesWithTag("ac:ringer:Normal").assertCountEquals(0)
+        compose.onAllNodesWithTag("ac:operators").assertCountEquals(0)
         compose.onNodeWithTag("ac:volume").assertExists()
     }
 

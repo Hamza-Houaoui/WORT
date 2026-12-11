@@ -280,6 +280,7 @@ internal class OverlayActionCenter(context: Context, private val host: () -> Con
                 slots = QuickAction.slots(settings.quickActions),
                 order = QuickAction.order(settings.quickActions),
                 clockHours = settings.clockHours,
+                ringer = controls.ringer,
                 states = states,
                 timeout = timeout,
                 notifications = notifications,
@@ -297,8 +298,9 @@ internal class OverlayActionCenter(context: Context, private val host: () -> Con
                             // The flashlight and the quiet hours switch on the spot and the panel stays; anything else opens a screen.
                             if (quick.activate(action, settings.dndMinutes, settings.torchAutoOffMin, settings.torchStrength, settings.vpnApp)) {
                                 readStates()
+                                if (action == QuickAction.Ringer) controls = controls.copy(ringer = sound.ringer())
                             } else {
-                                if (action == QuickAction.QuietHours) MetroToast.show(app, R.string.qa_quiet_allow)
+                                if (action == QuickAction.QuietHours || action == QuickAction.Ringer) MetroToast.show(app, R.string.qa_quiet_allow)
                                 close()
                             }
                         }

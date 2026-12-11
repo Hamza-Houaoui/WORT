@@ -31,7 +31,7 @@ class LauncherSettingsEntryTest {
         // What version 1 saved for the four buttons, as part of the settings JSON.
         val json = """{"quickActions": ["wifi", "bluetooth", "airplane", "flashlight"]}"""
         val settings = SettingsCodec.decode(json)!!
-        assertEquals(listOf("wifi", "bluetooth", "flashlight", "launcher"), settings.quickActions)
+        assertEquals(listOf("wifi", "ringer", "bluetooth", "flashlight"), settings.quickActions)
         SettingsStore(context).save(LauncherSettings(quickActions = listOf("vpn", "cast", "wifi", "camera")))
         assertEquals(listOf("vpn", "cast", "wifi", "camera"), SettingsStore(context).load().quickActions)
     }

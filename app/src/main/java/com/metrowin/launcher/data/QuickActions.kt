@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyph: Glyph) {
     Wifi("wifi", R.string.qa_wifi, Glyph.Wifi),
+    Ringer("ringer", R.string.ringer_sound, Glyph.Bell),
     Bluetooth("bluetooth", R.string.qa_bluetooth, Glyph.Bluetooth),
     Airplane("airplane", R.string.qa_airplane, Glyph.Airplane),
     Flashlight("flashlight", R.string.qa_flashlight, Glyph.Flashlight),
@@ -74,16 +75,19 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
 
     companion object {
         /** The four buttons on top until the user chooses others. */
-        val defaults = listOf(Wifi, Bluetooth, Flashlight, LauncherSettings)
+        val defaults = listOf(Wifi, Ringer, Bluetooth, Flashlight)
 
         /** The buttons that can be kept on Start as a switch: the ones that have a state to show. */
-        val toggles = listOf(Wifi, Bluetooth, Airplane, MobileData, Flashlight, QuietHours, QuietTimed, Rotation, Location, AutoBrightness)
+        val toggles = listOf(Wifi, Ringer, Bluetooth, Airplane, MobileData, Flashlight, QuietHours, QuietTimed, Rotation, Location, AutoBrightness)
 
-        /** What the four buttons were before the launcher's settings joined them: nobody chose that, so it is replaced. */
-        private val previousDefaults = listOf("wifi", "bluetooth", "airplane", "flashlight")
+        /** What the four buttons were in earlier versions: nobody chose those, so they move on to the current default. */
+        private val previousDefaults = setOf(
+            listOf("wifi", "bluetooth", "airplane", "flashlight"),
+            listOf("wifi", "bluetooth", "flashlight", "launcher"),
+        )
 
-        /** The saved buttons, with the first version's untouched default moved on to the current one. */
-        fun migrate(saved: List<String>): List<String> = if (saved == previousDefaults) defaults.map { it.id } else saved
+        /** The saved buttons, with earlier untouched defaults moved on to the current one. */
+        fun migrate(saved: List<String>): List<String> = if (saved in previousDefaults) defaults.map { it.id } else saved
 
         /** The id in [MiniApps.activities] of the mini app a button opens, or null for the buttons that are not one. */
         fun miniApp(action: QuickAction): String? = when (action) {
@@ -101,6 +105,7 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
          */
         fun holdScreen(action: QuickAction): String? = when (action) {
             Wifi, Bluetooth -> null
+            Ringer -> Settings.ACTION_SOUND_SETTINGS
             // A long press goes to what is outside the launcher: the recorder of Android, and the list of apps to pick another notes or calculator app.
             Recorder -> MediaStore.Audio.Media.RECORD_SOUND_ACTION
             Notes, Calculator -> Settings.ACTION_APPLICATION_SETTINGS
@@ -226,6 +231,7 @@ class QuickActionsController(private val context: Context) {
     fun isOn(action: QuickAction): Boolean? = runCatching {
         when (action) {
             QuickAction.Wifi -> asked(action) ?: context.getSystemService(WifiManager::class.java).isWifiEnabled
+            QuickAction.Ringer -> SoundController(context).ringer() != RingerMode.Silent
             QuickAction.Bluetooth -> asked(action) ?: context.getSystemService(BluetoothManager::class.java).adapter?.isEnabled
             QuickAction.Airplane -> asked(action) ?: (Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1)
             // The mobile data the user switched on, whatever network is in use (Android keeps this switch in its global settings, readable by anyone).
@@ -293,6 +299,12 @@ class QuickActionsController(private val context: Context) {
                 ShizukuShell.async(plan.commands) { ok -> if (!ok) pending.remove(action) }
                 return true
             }
+        }
+        if (action == QuickAction.Ringer) {
+            val sound = SoundController(context)
+            val next = (sound.ringer() ?: RingerMode.Normal).next()
+            if (sound.setRinger(next)) return true
+            return start(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).let { false }
         }
         if (action == QuickAction.NavBar) {
             // Put away or back; with the buttons not wanted or the service off, the screen that turns them on.

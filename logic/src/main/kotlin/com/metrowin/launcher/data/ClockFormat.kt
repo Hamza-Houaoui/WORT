@@ -22,14 +22,21 @@ object ClockFormat {
     /** The number of the week of [date] in the calendar of [locale] (weeks start on Monday in Italy, on Sunday in the US). */
     fun week(date: LocalDate, locale: Locale): Int = date.get(WeekFields.of(locale).weekOfWeekBasedYear())
 
-    /** The weekday, then the day and the month in the order of the language, without the year: "giovedì 5 marzo". */
-    fun date(date: LocalDate, locale: Locale): String {
+    /** The weekday alone: "giovedì", "Friday". */
+    fun weekday(date: LocalDate, locale: Locale): String =
+        DateTimeFormatter.ofPattern("EEEE", locale).format(date)
+
+    /** The day and the month in the order of the language, without the year or weekday: "5 marzo", "December 11". */
+    fun monthDay(date: LocalDate, locale: Locale): String {
         val long = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.LONG, null, IsoChronology.INSTANCE, locale)
         val withoutYear = long
             .replace(Regex("[\\s,./-]*y+[\\s年]*(?=$|[^y])"), " ")
             .replace(Regex("\\s{2,}"), " ")
             .trim()
             .trimEnd(',', '.', '/', '-')
-        return DateTimeFormatter.ofPattern("EEEE $withoutYear", locale).format(date)
+        return DateTimeFormatter.ofPattern(withoutYear, locale).format(date)
     }
+
+    /** The weekday, then the day and the month in the order of the language, without the year: "giovedì 5 marzo". */
+    fun date(date: LocalDate, locale: Locale): String = "${weekday(date, locale)} ${monthDay(date, locale)}"
 }

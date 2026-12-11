@@ -32,6 +32,8 @@ class ClockFormatTest {
     fun theDateHasTheWeekdayThenTheDayAndMonthInTheOrderOfTheLanguage() {
         assertEquals("giovedì 5 marzo", ClockFormat.date(thursday, Locale.ITALY))
         assertEquals("Thursday March 5", ClockFormat.date(thursday, Locale.US))
+        assertEquals("Thursday", ClockFormat.weekday(thursday, Locale.US))
+        assertEquals("March 5", ClockFormat.monthDay(thursday, Locale.US))
     }
 
     @Test

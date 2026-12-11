@@ -1,8 +1,10 @@
 package com.metrowin.launcher.ui.actioncenter
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.metrowin.launcher.ui.theme.MetroAccents
 import androidx.compose.ui.semantics.heading
 import com.metrowin.launcher.ui.components.centeredContent
@@ -59,10 +61,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import com.metrowin.launcher.data.SimReader
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -199,6 +197,8 @@ fun ActionCenter(
     onOrder: ((List<QuickAction>) -> Unit)? = null,
     /** How the time at the top of the panel is written. */
     clockHours: ClockHours = ClockHours.System,
+    /** Current sound mode for the cycling ringer quick button; defaults to [ActionControls.ringer]. */
+    ringer: RingerMode? = controls?.ringer,
     /** The messages of the conversations that have more than one, by the key of their notification: the earlier ones are under the newest, one touch away. */
     messageLines: Map<String, List<MessageLine>> = emptyMap(),
     /** The quick profiles of the settings (home, work, night) that hold something, with the one on now; null or none saved leaves the row out. */
@@ -251,7 +251,8 @@ fun ActionCenter(
             }
         }
     }
-    val shownStates = if (arranging) QuickAction.entries.associateWith { it == picked } else states
+    val baseStates = if (ringer != null && QuickAction.Ringer !in states) states + (QuickAction.Ringer to (ringer != RingerMode.Silent)) else states
+    val shownStates = if (arranging) QuickAction.entries.associateWith { it == picked } else baseStates
     val listed = remember(notifications, groupConversations) { NotificationGroups.build(notifications, groupConversations) }
     var openGroups by remember { mutableStateOf(emptySet<String>()) }
     val dead = PullRules.PUSH_UP_DEAD_DP * LocalDensity.current.density
@@ -282,10 +283,9 @@ fun ActionCenter(
             // text the notifications are reached by scrolling, not squeezed out of the panel.
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 item(key = "quick") {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PanelClock(clockHours, Modifier.padding(start = 12.dp, bottom = 4.dp))
-                        SimOperators(panel.isShown)
-                        QuickRow(topFour, shownStates, tap, timeout, connections = connections, onHold = holdButton)
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PanelClock(clockHours, Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                        QuickRow(topFour, shownStates, tap, timeout, ringer = ringer, connections = connections, onHold = holdButton)
                         AnimatedVisibility(
                             openList != null,
                             enter = metroExpand,
@@ -305,6 +305,40 @@ fun ActionCenter(
                         ) {
                             controls?.let { TorchPanel(it) }
                         }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.testTag("ac:allsettings").metroPress(onClick = onAllSettings).padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                GlyphIcon(Glyph.DeviceSettings, 20.dp, color = LocalAccent.current)
+                                MetroText(stringResource(R.string.ac_all_settings), size = 15.sp, weight = FontWeight.Normal, color = LocalAccent.current)
+                            }
+                            if (onOrder != null && (expanded || arranging)) {
+                                Box(
+                                    Modifier.testTag("ac:arrange").metroPress(onClick = {
+                                        arranging = !arranging
+                                        picked = null
+                                        torchOpen = false
+                                        openList = null
+                                    }).padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    MetroText(
+                                        stringResource(if (arranging) R.string.ac_arrange_done else R.string.ac_arrange),
+                                        size = 15.sp, weight = FontWeight.Normal, color = LocalAccent.current,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            ExpandChevron(expanded || arranging, Modifier.testTag("ac:expand")) {
+                                val next = !(expanded || arranging)
+                                expanded = next
+                                if (!next) {
+                                    arranging = false
+                                    picked = null
+                                }
+                            }
+                        }
                         // The rest of the buttons open out, and turn in one after the other like the tiles of Start.
                         AnimatedVisibility(
                             expanded || arranging,
@@ -314,7 +348,7 @@ fun ActionCenter(
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val others = all.drop(QuickAction.SLOTS)
                                 others.chunked(QuickAction.SLOTS).forEachIndexed { rowIndex, row ->
-                                    QuickRow(row, shownStates, tap, timeout, firstIndex = rowIndex * QuickAction.SLOTS, connections = connections, onHold = holdButton)
+                                    QuickRow(row, shownStates, tap, timeout, ringer = ringer, firstIndex = rowIndex * QuickAction.SLOTS, connections = connections, onHold = holdButton)
                                 }
                             }
                         }
@@ -327,45 +361,17 @@ fun ActionCenter(
                         if (controls != null) ControlsBlock(controls, expanded)
                         if (media != null) MediaCard(media)
                         if (quickProfiles != null && quickProfiles.saved.isNotEmpty() && onProfile != null) ProfileChips(quickProfiles, onProfile)
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // As on the phone: the link to all the settings on the left, the arrow that opens the rest of the buttons on the right.
-                            Row(
-                                Modifier.testTag("ac:allsettings").metroPress(onClick = onAllSettings).padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                GlyphIcon(Glyph.DeviceSettings, 22.dp, color = LocalAccent.current)
-                                MetroText(stringResource(R.string.ac_all_settings), size = 17.sp, weight = FontWeight.Normal, color = LocalAccent.current)
-                            }
-                            if (onOrder != null) {
-                                Box(
-                                    Modifier.testTag("ac:arrange").metroPress(onClick = {
-                                        arranging = !arranging
-                                        picked = null
-                                        torchOpen = false
-                                        openList = null
-                                    }).padding(horizontal = 8.dp, vertical = 8.dp),
-                                ) {
-                                    MetroText(
-                                        stringResource(if (arranging) R.string.ac_arrange_done else R.string.ac_arrange),
-                                        size = 17.sp, weight = FontWeight.Normal, color = LocalAccent.current,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.weight(1f))
-                            ExpandChevron(expanded) { expanded = !expanded }
-                        }
                     }
                 }
                 item(key = "heading") {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 6.dp),
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MetroText(stringResource(R.string.ac_notifications), size = 26.sp, modifier = Modifier.weight(1f).semantics { heading() })
+                        MetroText(stringResource(R.string.ac_notifications), size = 18.sp, modifier = Modifier.weight(1f).semantics { heading() })
                         if (notifications.isNotEmpty()) {
-                            Box(Modifier.metroPress(onClick = onClearAll).padding(8.dp)) {
-                                MetroText(stringResource(R.string.ac_clear_all), size = 17.sp, weight = FontWeight.Normal, color = LocalAccent.current)
+                            Box(Modifier.metroPress(onClick = onClearAll).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                MetroText(stringResource(R.string.ac_clear_all), size = 14.sp, weight = FontWeight.Normal, color = LocalAccent.current)
                             }
                         }
                     }
@@ -440,19 +446,7 @@ fun ActionCenter(
 /** The messages of the notifications that hold several (see [ActionCenter]); read by each row. */
 private val LocalMessageLines = staticCompositionLocalOf<Map<String, List<MessageLine>>> { emptyMap() }
 
-/** The operator of each SIM under the clock, read each time the panel comes up (it needs the phone permission; without it the line is left out). */
-@Composable
-private fun SimOperators(shown: Boolean) {
-    val context = LocalContext.current
-    val line by produceState<String?>(null, shown) {
-        if (shown) value = withContext(Dispatchers.IO) { SimReader.operatorLine(SimReader.operators(context)) }
-    }
-    line?.let {
-        MetroText(it, size = 14.sp, weight = FontWeight.Normal, color = LocalMetroColors.current.subtle, maxLines = 1, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp).testTag("ac:operators"))
-    }
-}
-
-/** The time in large light type with the date next to it, at the top of the panel; redrawn when the minute changes. */
+/** The time in large light type on the left, with the weekday above the month and day on the right; redrawn when the minute changes. */
 @Composable
 private fun PanelClock(hours: ClockHours, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -467,15 +461,17 @@ private fun PanelClock(hours: ClockHours, modifier: Modifier = Modifier) {
     val locale = Locale.getDefault()
     val is24 = hours.is24(DateFormat.is24HourFormat(context))
     val meridiem = ClockFormat.meridiem(now.toLocalTime(), is24, locale)
-    Column(modifier.fillMaxWidth().testTag("ac:clock")) {
+    val date = now.toLocalDate()
+    Row(modifier.fillMaxWidth().testTag("ac:clock"), verticalAlignment = Alignment.CenterVertically) {
         Row(verticalAlignment = Alignment.Bottom) {
-            MetroText(ClockFormat.time(now.toLocalTime(), is24, locale), size = 44.sp)
-            if (meridiem.isNotEmpty()) MetroText(meridiem, size = 16.sp, weight = FontWeight.Normal, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+            MetroText(ClockFormat.time(now.toLocalTime(), is24, locale), size = 40.sp)
+            if (meridiem.isNotEmpty()) MetroText(meridiem, size = 15.sp, weight = FontWeight.Normal, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
         }
-        MetroText(
-            ClockFormat.date(now.toLocalDate(), locale), size = 15.sp, weight = FontWeight.Normal, color = LocalMetroColors.current.subtle,
-            maxLines = Int.MAX_VALUE,
-        )
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            MetroText(ClockFormat.weekday(date, locale), size = 15.sp, weight = FontWeight.Normal, color = LocalMetroColors.current.foreground)
+            MetroText(ClockFormat.monthDay(date, locale), size = 13.sp, weight = FontWeight.Normal, color = LocalMetroColors.current.subtle)
+        }
     }
 }
 
@@ -484,16 +480,16 @@ private fun PanelClock(hours: ClockHours, modifier: Modifier = Modifier) {
 private fun MediaCard(media: MediaInfo) {
     val colors = LocalMetroColors.current
     Row(
-        Modifier.fillMaxWidth().testTag("ac:music").background(colors.containers.getOrElse(0) { colors.surface }).padding(8.dp),
+        Modifier.fillMaxWidth().testTag("ac:music").background(colors.containers.getOrElse(0) { colors.surface }).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (media.art != null) {
-            Image(media.art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp))
-            Spacer(Modifier.width(10.dp))
+            Image(media.art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f)) {
-            MetroText(media.title, size = 18.sp, maxLines = 1, modifier = Modifier.testTag("ac:music:title"))
-            if (media.artist.isNotBlank()) MetroText(media.artist, size = 14.sp, weight = FontWeight.Normal, color = colors.subtle, maxLines = 1)
+            MetroText(media.title, size = 16.sp, maxLines = 1, modifier = Modifier.testTag("ac:music:title"))
+            if (media.artist.isNotBlank()) MetroText(media.artist, size = 13.sp, weight = FontWeight.Normal, color = colors.subtle, maxLines = 1)
         }
         TransportButton(Transport.Previous, "ac:music:prev", colors.foreground) { media.previous() }
         TransportButton(if (media.playing) Transport.Pause else Transport.Play, "ac:music:toggle", colors.foreground) { media.playPause() }
@@ -544,14 +540,14 @@ private fun TorchPanel(controls: ActionControls) {
     }
 }
 
-/** The volume and the brightness as sliders, and the three sound modes as buttons. */
+/** The media volume and the brightness as sliders. */
 @Composable
 private fun ControlsBlock(controls: ActionControls, expanded: Boolean = false) {
     val colors = LocalMetroColors.current
-    Column(Modifier.padding(top = 6.dp).testTag("ac:controls"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.testTag("ac:controls"), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         controls.volume?.let { volume ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(Glyph.Bell, 26.dp, color = colors.subtle)
+                GlyphIcon(Glyph.Music, 24.dp, color = colors.subtle)
                 Box(Modifier.weight(1f).padding(start = 12.dp).testTag("ac:volume")) {
                     MetroSlider(volume, controls.onVolume, stringResource(R.string.ac_volume))
                 }
@@ -563,10 +559,10 @@ private fun ControlsBlock(controls: ActionControls, expanded: Boolean = false) {
             enter = expandVertically(metroTween(durationMillis = 300, easing = Motion.Decelerate)) + fadeIn(metroTween(200)),
             exit = shrinkVertically(metroTween(durationMillis = 200, easing = Motion.Accelerate)) + fadeOut(metroTween(140)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 controls.ringVolume?.let { ring ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlyphIcon(Glyph.Phone, 26.dp, color = colors.subtle)
+                        GlyphIcon(Glyph.Bell, 24.dp, color = colors.subtle)
                         Box(Modifier.weight(1f).padding(start = 12.dp).testTag("ac:ringvolume")) {
                             MetroSlider(ring, controls.onRingVolume, stringResource(R.string.ac_ring_volume))
                         }
@@ -574,7 +570,7 @@ private fun ControlsBlock(controls: ActionControls, expanded: Boolean = false) {
                 }
                 controls.alarmVolume?.let { alarm ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlyphIcon(Glyph.Alarm, 26.dp, color = colors.subtle)
+                        GlyphIcon(Glyph.Alarm, 24.dp, color = colors.subtle)
                         Box(Modifier.weight(1f).padding(start = 12.dp).testTag("ac:alarmvolume")) {
                             MetroSlider(alarm, controls.onAlarmVolume, stringResource(R.string.ac_alarm_volume))
                         }
@@ -584,23 +580,23 @@ private fun ControlsBlock(controls: ActionControls, expanded: Boolean = false) {
         }
         controls.brightness?.let { brightness ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(Glyph.Brightness, 26.dp, color = colors.subtle)
+                GlyphIcon(Glyph.Brightness, 24.dp, color = colors.subtle)
                 if (controls.canSetBrightness) {
                     Box(Modifier.weight(1f).padding(start = 12.dp).testTag("ac:brightness")) {
                         MetroSlider(brightness, controls.onBrightness, stringResource(R.string.ac_brightness))
                     }
                 } else {
                     Box(
-                        Modifier.weight(1f).testTag("ac:brightness:allow").metroPress(onClick = controls.onAllowBrightness).padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+                        Modifier.weight(1f).testTag("ac:brightness:allow").metroPress(onClick = controls.onAllowBrightness).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        MetroText(stringResource(R.string.ac_brightness_allow), size = 16.sp, weight = FontWeight.Normal, color = LocalAccent.current)
+                        MetroText(stringResource(R.string.ac_brightness_allow), size = 15.sp, weight = FontWeight.Normal, color = LocalAccent.current)
                     }
                 }
             }
         }
         controls.torch?.let { torch ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(Glyph.Flashlight, 26.dp, color = colors.subtle)
+                GlyphIcon(Glyph.Flashlight, 24.dp, color = colors.subtle)
                 Box(Modifier.weight(1f).padding(start = 12.dp).testTag("ac:torch")) {
                     MetroSlider(torch, controls.onTorch, stringResource(R.string.ac_torch))
                 }
@@ -614,32 +610,14 @@ private fun ControlsBlock(controls: ActionControls, expanded: Boolean = false) {
                 controls.profiles.forEachIndexed { index, name ->
                     Box(
                         Modifier
-                            .height(36.dp)
+                            .height(34.dp)
                             .testTag("ac:profile:$index")
                             .metroPress(onClick = { controls.onProfile(index) })
                             .frame(2.dp, colors.subtle, LocalStyle.current.cardShape)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        MetroText(name, size = 15.sp, weight = FontWeight.Normal, maxLines = 1)
-                    }
-                }
-            }
-        }
-        controls.ringer?.let { ringer ->
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RingerMode.entries.forEach { mode ->
-                    val lit = mode == ringer
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .testTag("ac:ringer:${mode.name}")
-                            .metroPress(onClick = { controls.onRinger(mode) })
-                            .litFill(lit, LocalStyle.current.cardShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MetroText(stringResource(mode.label), size = 15.sp, weight = FontWeight.Normal, color = if (lit) onAccent() else colors.foreground)
+                        MetroText(name, size = 14.sp, weight = FontWeight.Normal, maxLines = 1)
                     }
                 }
             }
@@ -653,6 +631,7 @@ private fun QuickRow(
     states: Map<QuickAction, Boolean?>,
     onAction: (QuickAction) -> Unit,
     timeout: Int?,
+    ringer: RingerMode? = null,
     /** The place of the first button among those that turn in when the row appears; negative for a row that is always there. */
     firstIndex: Int = -1,
     connections: ConnectionPanel = ConnectionPanel(),
@@ -661,11 +640,13 @@ private fun QuickRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         actions.forEachIndexed { column, action ->
             val turn = if (firstIndex >= 0) Modifier.flipIn(firstIndex + column) else Modifier
+            val ringerCaption = if (action == QuickAction.Ringer) stringResource((ringer ?: RingerMode.Normal).label) else null
             QuickButton(
                 action, states[action], onAction, Modifier.weight(1f).then(turn),
                 detail = if (action == QuickAction.ScreenTimeout) timeout else null,
-                // Only while it is on: off, the button says what it is.
-                caption = if (states[action] == true) connections.captionFor(action) else null,
+                // Only while it is on: off, the button says what it is (except Ringer, which always names its mode).
+                caption = ringerCaption ?: if (states[action] == true) connections.captionFor(action) else null,
+                ringerMode = if (action == QuickAction.Ringer) (ringer ?: RingerMode.Normal) else null,
                 onLongClick = if (onHold != null) ({ onHold(action) }) else null,
             )
         }
@@ -683,10 +664,12 @@ fun QuickButton(
     detail: Int? = null,
     /** Said under the picture in place of the name. */
     caption: String? = null,
+    ringerMode: RingerMode? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val colors = LocalMetroColors.current
     val lit = on == true
+    val iconColor = if (lit) onAccent() else colors.foreground
     // The picture and the name one under the other, in a square: the name gets the room that is left and is made smaller to fit it.
     FontScaleAtMost(QUICK_FONT_SCALE) {
         Column(
@@ -703,7 +686,21 @@ fun QuickButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            GlyphIcon(action.glyph, 32.dp, color = if (lit) onAccent() else colors.foreground)
+            when (ringerMode) {
+                RingerMode.Vibrate -> Canvas(Modifier.size(32.dp)) {
+                    val stroke = 2.2.dp.toPx()
+                    drawRoundRect(iconColor, Offset(size.width * 0.3f, size.height * 0.12f), Size(size.width * 0.4f, size.height * 0.76f), CornerRadius(3.dp.toPx()), Stroke(stroke))
+                    drawLine(iconColor, Offset(size.width * 0.14f, size.height * 0.3f), Offset(size.width * 0.14f, size.height * 0.7f), stroke, StrokeCap.Round)
+                    drawLine(iconColor, Offset(size.width * 0.86f, size.height * 0.3f), Offset(size.width * 0.86f, size.height * 0.7f), stroke, StrokeCap.Round)
+                }
+                RingerMode.Silent -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                    GlyphIcon(Glyph.Bell, 32.dp, color = iconColor)
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawLine(iconColor, Offset(size.width * 0.15f, size.height * 0.85f), Offset(size.width * 0.85f, size.height * 0.15f), 2.4.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+                else -> GlyphIcon(action.glyph, 32.dp, color = iconColor)
+            }
             MetroText(
                 // The screen timeout says how long it is now ("30 s"); the others say what they are.
                 detail?.let { timeoutText(it) } ?: caption ?: stringResource(action.label),
@@ -737,12 +734,12 @@ private fun Modifier.squareUpTo(max: Dp): Modifier = layout { measurable, constr
 }
 
 @Composable
-private fun ExpandChevron(expanded: Boolean, onClick: () -> Unit) {
+private fun ExpandChevron(expanded: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = LocalMetroColors.current.foreground
     // The arrow turns over as the part it opens comes out.
     val turn by animateFloatAsState(if (expanded) 1f else 0f, metroTween(durationMillis = 240, easing = Motion.Decelerate), label = "chevron")
     val description = stringResource(if (expanded) R.string.ac_a11y_collapse else R.string.ac_a11y_expand)
-    Box(Modifier.size(48.dp).metroPress(onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(40.dp).metroPress(onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(18.dp, 10.dp)) {
             val stroke = 2.4.dp.toPx()
             val tipY = size.height * (1f - turn)
@@ -781,30 +778,32 @@ private fun GroupRow(group: NotificationItem.Group, app: AppItem?, open: Boolean
             .testTag("notification:group:${group.packageName}")
             .swipeToDismiss(onDismiss)
             .metroPress(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (app != null) {
-            AppSquare(app, 44.dp)
+            AppSquare(app, 32.dp)
         } else {
-            Box(Modifier.size(44.dp).squareClip().background(colors.surface), contentAlignment = Alignment.Center) {
-                GlyphIcon(Glyph.Bell, 26.dp, color = colors.subtle)
+            Box(Modifier.size(32.dp).squareClip().background(colors.surface), contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.Bell, 20.dp, color = colors.subtle)
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            MetroText(app?.label ?: group.latest.title, size = 18.sp, weight = FontWeight.Normal)
-            MetroText(
-                pluralStringResource(R.plurals.notif_group_count, group.entries.size, group.entries.size),
-                size = 15.sp, color = LocalAccent.current,
-                modifier = Modifier.testTag("notification:group:count:${group.packageName}"),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MetroText(app?.label ?: group.latest.title, size = 14.sp, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
+                MetroText(
+                    pluralStringResource(R.plurals.notif_group_count, group.entries.size, group.entries.size),
+                    size = 12.sp, color = LocalAccent.current,
+                    modifier = Modifier.padding(start = 6.dp).testTag("notification:group:count:${group.packageName}"),
+                )
+            }
             AnimatedVisibility(!open, enter = expandVertically(metroTween(260)) + fadeIn(metroTween(200)), exit = shrinkVertically(metroTween(200)) + fadeOut(metroTween(120))) {
                 val latest = group.latest
-                MetroText(listOf(latest.title, latest.text).filter { it.isNotBlank() }.joinToString(": "), size = 15.sp, color = colors.subtle, maxLines = 2)
+                MetroText(listOf(latest.title, latest.text).filter { it.isNotBlank() }.joinToString(": "), size = 13.sp, color = colors.subtle, maxLines = 1)
             }
         }
-        ExpandChevron(open, onToggle)
+        ExpandChevron(open, onClick = onToggle)
     }
 }
 
@@ -831,8 +830,9 @@ private fun NotificationRow(
     // A long text is read in full by a touch on the link under it.
     var wholeText by remember { mutableStateOf(false) }
     var earlier by remember { mutableStateOf(false) }
-    val canExpand = entry.longText != null || entry.text.length > LONG_TEXT
+    val canExpand = entry.longText != null || entry.text.length > LONG_TEXT || '\n' in entry.text
     val hasMore = onSnooze != null || onAppSettings != null || onMute != null
+    val indent = 12.dp + 32.dp + 10.dp
     // The part that opens the notification is one button for TalkBack; the reply, which has controls of its own, is
     // below it and not inside it, so that those controls can be reached.
     Column(
@@ -853,40 +853,40 @@ private fun NotificationRow(
                 )
                 // The bar at the left is in the colour of the app, as in the Action Center of Windows Phone.
                 .drawBehind { drawRect(barColor, size = Size(3.dp.toPx(), size.height)) }
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.Top,
         ) {
             if (app != null) {
-                AppSquare(app, 44.dp)
+                AppSquare(app, 32.dp)
             } else {
-                Box(Modifier.size(44.dp).squareClip().background(colors.surface), contentAlignment = Alignment.Center) {
-                    GlyphIcon(Glyph.Bell, 26.dp, color = colors.subtle)
+                Box(Modifier.size(32.dp).squareClip().background(colors.surface), contentAlignment = Alignment.Center) {
+                    GlyphIcon(Glyph.Bell, 20.dp, color = colors.subtle)
                 }
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    if (entry.title.isNotBlank()) MetroText(entry.title, size = 18.sp, weight = FontWeight.Normal, modifier = Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (entry.title.isNotBlank()) MetroText(entry.title, size = 14.sp, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
                     // The time is on the right of the first line.
                     MetroText(
                         text = DateUtils.getRelativeTimeSpanString(
                             entry.postTime, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE,
                         ).toString(),
-                        size = 12.sp, weight = FontWeight.Normal, color = colors.subtle,
-                        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+                        size = 11.sp, weight = FontWeight.Normal, color = colors.subtle,
+                        modifier = Modifier.padding(start = 6.dp),
                     )
                 }
                 if (entry.text.isNotBlank()) {
                     MetroText(
-                        if (wholeText) entry.longText ?: entry.text else entry.text, size = 15.sp, color = colors.subtle,
-                        maxLines = if (wholeText) Int.MAX_VALUE else 2, modifier = Modifier.animateContentSize(),
+                        if (wholeText) entry.longText ?: entry.text else entry.text, size = 13.sp, color = colors.subtle,
+                        maxLines = if (wholeText) Int.MAX_VALUE else 1, modifier = Modifier.animateContentSize(),
                     )
                 }
                 entry.picture?.let { picture ->
                     Image(
                         picture.asImageBitmap(), contentDescription = stringResource(R.string.cd_notification_picture), contentScale = ContentScale.Crop,
-                        modifier = Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 160.dp).testTag("notification:picture:${entry.key}"),
+                        modifier = Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(max = 140.dp).testTag("notification:picture:${entry.key}"),
                     )
                 }
             }
@@ -895,20 +895,20 @@ private fun NotificationRow(
         val lines = LocalMessageLines.current[entry.key].orEmpty()
         if (lines.size > 1) {
             Box(
-                Modifier.padding(start = 12.dp + 44.dp + 14.dp).testTag("notification:earlier:${entry.key}")
-                    .metroPress(onClick = { earlier = !earlier }).padding(vertical = 6.dp, horizontal = 2.dp),
+                Modifier.padding(start = indent).testTag("notification:earlier:${entry.key}")
+                    .metroPress(onClick = { earlier = !earlier }).padding(vertical = 2.dp, horizontal = 2.dp),
             ) {
                 MetroText(
                     if (earlier) stringResource(R.string.notif_earlier_hide) else pluralStringResource(R.plurals.notif_earlier, lines.size - 1, lines.size - 1),
-                    size = 14.sp, weight = FontWeight.Normal, color = LocalAccent.current,
+                    size = 12.sp, weight = FontWeight.Normal, color = LocalAccent.current,
                 )
             }
             if (earlier) {
-                Column(Modifier.padding(start = 12.dp + 44.dp + 14.dp, end = 12.dp, bottom = 6.dp).testTag("notification:earlier:list:${entry.key}")) {
+                Column(Modifier.padding(start = indent, end = 12.dp, bottom = 4.dp).testTag("notification:earlier:list:${entry.key}")) {
                     lines.dropLast(1).asReversed().forEach { line ->
                         MetroText(
-                            if (line.sender.isBlank()) line.text else "${line.sender}: ${line.text}", size = 15.sp, weight = FontWeight.Normal, color = colors.subtle,
-                            maxLines = 3, modifier = Modifier.padding(bottom = 4.dp),
+                            if (line.sender.isBlank()) line.text else "${line.sender}: ${line.text}", size = 13.sp, weight = FontWeight.Normal, color = colors.subtle,
+                            maxLines = 2, modifier = Modifier.padding(bottom = 2.dp),
                         )
                     }
                 }
@@ -916,41 +916,42 @@ private fun NotificationRow(
         }
         if (canExpand) {
             Box(
-                Modifier.padding(start = 12.dp + 44.dp + 14.dp).testTag("notification:expand:${entry.key}")
-                    .metroPress(onClick = { wholeText = !wholeText }).padding(vertical = 6.dp, horizontal = 2.dp),
+                Modifier.padding(start = indent).testTag("notification:expand:${entry.key}")
+                    .metroPress(onClick = { wholeText = !wholeText }).padding(vertical = 2.dp, horizontal = 2.dp),
             ) {
                 MetroText(
                     stringResource(if (wholeText) R.string.notif_less_text else R.string.notif_more_text),
-                    size = 14.sp, weight = FontWeight.Normal, color = LocalAccent.current,
+                    size = 12.sp, weight = FontWeight.Normal, color = LocalAccent.current,
                 )
             }
         }
         if (onAction != null && entry.actions.isNotEmpty()) {
             Row(
-                Modifier.padding(start = 12.dp + 44.dp + 14.dp, end = 12.dp, bottom = 6.dp).testTag("notification:actions:${entry.key}"),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp).testTag("notification:actions:${entry.key}"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 entry.actions.forEachIndexed { slot, action ->
                     Box(
                         Modifier
+                            .weight(1f)
                             .testTag("notification:action:$slot:${entry.key}")
                             .metroPress(onClick = { onAction(entry, action) })
                             .litFill(false, LocalStyle.current.cardShape)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
-                    ) { MetroText(action.title, size = 14.sp, weight = FontWeight.Normal, maxLines = 1) }
+                    ) { MetroText(action.title, size = 13.sp, weight = FontWeight.Normal, maxLines = 1) }
                 }
             }
         }
         if (entry.reply != null && onReply != null) {
-            Box(Modifier.padding(start = 12.dp + 44.dp + 14.dp, end = 12.dp, bottom = 6.dp)) { ReplyBox(entry, onReply) }
+            Box(Modifier.padding(start = indent, end = 12.dp, bottom = 4.dp)) { ReplyBox(entry, onReply) }
         }
         AnimatedVisibility(
             more && hasMore,
             enter = expandVertically(metroTween(durationMillis = 280, easing = Motion.Decelerate)) + fadeIn(metroTween(200)),
             exit = shrinkVertically(metroTween(durationMillis = 200, easing = Motion.Accelerate)) + fadeOut(metroTween(120)),
         ) {
-            Column(Modifier.padding(start = 12.dp + 44.dp + 14.dp, end = 12.dp, bottom = 6.dp).testTag("notification:more:${entry.key}")) {
+            Column(Modifier.padding(start = indent, end = 12.dp, bottom = 4.dp).testTag("notification:more:${entry.key}")) {
                 if (onSnooze != null) {
                     MetroText(stringResource(R.string.notif_snooze), size = 14.sp, weight = FontWeight.Normal, color = colors.subtle)
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1003,12 +1004,12 @@ private fun HistoryBlock(
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var only by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.padding(top = 10.dp).testTag("ac:history")) {
+    Column(Modifier.padding(top = 4.dp).testTag("ac:history")) {
         Row(
-            Modifier.fillMaxWidth().testTag("ac:history:toggle").metroPress(onClick = { open = !open }).padding(start = 24.dp, end = 12.dp),
+            Modifier.fillMaxWidth().testTag("ac:history:toggle").metroPress(onClick = { open = !open }).padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MetroText(stringResource(R.string.notif_history, history.size), size = 18.sp, weight = FontWeight.Normal, color = colors.subtle, modifier = Modifier.weight(1f))
+            MetroText(stringResource(R.string.notif_history, history.size), size = 15.sp, weight = FontWeight.Normal, color = colors.subtle, modifier = Modifier.weight(1f))
             ExpandChevron(open) { open = !open }
         }
         AnimatedVisibility(
@@ -1147,7 +1148,7 @@ private fun Modifier.swipeToDismiss(onDismissed: () -> Unit): Modifier {
 }
 
 /** A text longer than this gets the link that reads it in full. */
-private const val LONG_TEXT = 90
+private const val LONG_TEXT = 55
 
 private const val SWIPE_FRACTION = 0.35f
 private const val SWIPE_VELOCITY = 1_500f

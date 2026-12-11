@@ -49,6 +49,9 @@ class ActionCenterRoundFiveUiTest : ScreenshotBase() {
         val start = QuickAction.order(emptyList())
         show { Center(start, onOrder = { saved = it }) }
         advance(300)
+        compose.onAllNodesWithTag("ac:arrange").assertCountEquals(0)
+        compose.onNodeWithTag("ac:expand").performClick()
+        advance(300)
         compose.onNodeWithTag("ac:arrange").performClick()
         advance(500)
         capture("action_center_arrange")
@@ -62,6 +65,8 @@ class ActionCenterRoundFiveUiTest : ScreenshotBase() {
     @Test
     fun withoutAWayToKeepAnOrderThereIsNoArrangeButton() {
         show { Center(QuickAction.order(emptyList()), onOrder = null) }
+        advance(300)
+        compose.onNodeWithTag("ac:expand").performClick()
         advance(300)
         compose.onAllNodesWithTag("ac:arrange").assertCountEquals(0)
     }

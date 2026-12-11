@@ -68,9 +68,10 @@ class ActionCenterLogicTest {
     }
 
     @Test
-    fun theLaunchersSettingsAreOneOfTheFourDefaultButtons() {
-        assertTrue(QuickAction.LauncherSettings in QuickAction.defaults)
+    fun theRingerCyclesNextToWifiInTheDefaultButtons() {
+        assertEquals(listOf(QuickAction.Wifi, QuickAction.Ringer, QuickAction.Bluetooth, QuickAction.Flashlight), QuickAction.defaults)
         assertEquals(QuickAction.defaults, QuickAction.slots(emptyList()))
+        assertEquals(QuickAction.Ringer, QuickAction.fromId("ringer"))
         assertEquals(QuickAction.LauncherSettings, QuickAction.fromId("launcher"))
     }
 
@@ -78,6 +79,8 @@ class ActionCenterLogicTest {
     fun theUntouchedOldDefaultMovesOnButAChoiceIsKept() {
         val old = listOf("wifi", "bluetooth", "airplane", "flashlight")
         assertEquals(QuickAction.defaults.map { it.id }, QuickAction.migrate(old))
+        val prev = listOf("wifi", "bluetooth", "flashlight", "launcher")
+        assertEquals(QuickAction.defaults.map { it.id }, QuickAction.migrate(prev))
         val chosen = listOf("vpn", "cast", "wifi", "camera")
         assertEquals(chosen, QuickAction.migrate(chosen))
         // The same four in another order were put there by the user.
