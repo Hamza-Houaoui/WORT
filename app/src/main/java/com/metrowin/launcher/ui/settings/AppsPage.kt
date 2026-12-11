@@ -11,15 +11,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.metrowin.launcher.R
 import com.metrowin.launcher.data.AppFilter
+import com.metrowin.launcher.data.AppGridPrefs
 import com.metrowin.launcher.model.AppItem
 import com.metrowin.launcher.ui.anim.metroPress
 import com.metrowin.launcher.ui.components.AppSquare
@@ -28,6 +32,8 @@ import com.metrowin.launcher.ui.components.MetroText
 /** The app list: what it shows at the top, and the apps hidden or renamed, each with a way to undo it. The locked apps are on the Privacy page. */
 @Composable
 fun AppsPage(env: SettingsEnv) {
+    val context = LocalContext.current
+    val gridConfig by AppGridPrefs.state(context).collectAsState()
     val hidden = remember(env.apps, env.settings.hiddenApps) { AppFilter.hidden(env.apps, env.settings) }
     val renamed = remember(env.apps, env.settings.appLabels) { env.apps.filter { it.id in env.settings.appLabels && !it.pinOnly } }
     SettingsPage {
@@ -53,6 +59,29 @@ fun AppsPage(env: SettingsEnv) {
                 onChange = { value -> env.onChange { it.copy(compactList = value) } },
                 hint = stringResource(R.string.apps_compact_hint), tag = "apps:compact", id = "apps.compact",
             )
+            ToggleSetting(
+                stringResource(R.string.apps_grid), gridConfig.enabled,
+                onChange = { value -> AppGridPrefs.update(context) { it.copy(enabled = value) } },
+                hint = stringResource(R.string.apps_grid_hint), tag = "apps:grid", id = "apps.grid",
+            )
+            if (gridConfig.enabled) {
+                val colChoices = listOf(3, 4, 5, 6)
+                OptionList(
+                    label = stringResource(R.string.apps_grid_columns),
+                    options = colChoices.map { it.toString() },
+                    selected = colChoices.indexOf(gridConfig.columns).coerceAtLeast(0),
+                    onSelect = { i -> AppGridPrefs.update(context) { it.copy(columns = colChoices[i]) } },
+                    tag = "apps:grid:cols",
+                )
+                val rowChoices = listOf(4, 5, 6, 7, 8)
+                OptionList(
+                    label = stringResource(R.string.apps_grid_rows),
+                    options = rowChoices.map { it.toString() },
+                    selected = rowChoices.indexOf(gridConfig.rows).coerceAtLeast(0),
+                    onSelect = { i -> AppGridPrefs.update(context) { it.copy(rows = rowChoices[i]) } },
+                    tag = "apps:grid:rows",
+                )
+            }
             ToggleSetting(
                 stringResource(R.string.apps_categories), env.settings.showCategories,
                 onChange = { value -> env.onChange { it.copy(showCategories = value) } },

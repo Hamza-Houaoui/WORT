@@ -18,4 +18,8 @@
     <string name="qa_charge_separation">Charge bypass</string>
     <string name="qa_game_space">Game Space</string>
     <string name="qa_console_cast">Console cast</string>
+    <string name="apps_grid">App grid</string>
+    <string name="apps_grid_hint">Show the app drawer as a grid of icons instead of a list.</string>
+    <string name="apps_grid_columns">Columns</string>
+    <string name="apps_grid_rows">Rows</string>
 </resources>

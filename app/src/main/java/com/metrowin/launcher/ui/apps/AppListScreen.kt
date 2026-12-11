@@ -25,8 +25,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -78,6 +80,8 @@ import androidx.compose.foundation.layout.Arrangement
 import com.metrowin.launcher.model.AppCategory
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.positionInRoot
 import java.util.Locale
 import com.metrowin.launcher.data.EventMatch
 import com.metrowin.launcher.data.MiniLink
@@ -158,6 +162,11 @@ sealed interface ListRow {
     /** An app. [group] is empty in the alphabetical list and names the group ("f" most used, "n" new) at the top. */
     data class App(val item: AppItem, val group: String = "") : ListRow {
         override val key = if (group.isEmpty()) "app:${item.id}" else "app:$group:${item.id}"
+    }
+
+    /** A row of apps when the app drawer is shown as a grid. */
+    data class AppGrid(val items: List<App>) : ListRow {
+        override val key = "grid:${items.first().key}"
     }
 
     /** What the search box answers by itself: a sum, a conversion, a number to call, a link, a timer. */
@@ -371,6 +380,10 @@ fun AppListScreen(
     onSearchSubmit: (String) -> Unit = {},
     /** Smaller squares and tighter rows. */
     compact: Boolean = false,
+    /** Show apps as a grid of icons with [gridColumns] columns and [gridRows] rows per screen. */
+    grid: Boolean = false,
+    gridColumns: Int = 4,
+    gridRows: Int = 5,
     /** A touch on a contact found by digits (the smart dial) calls its number. */
     onDial: (String) -> Unit = {},
     /** What the Today card (the model decides whether it shows) tells, and what a touch on one of its lines does. */
@@ -468,6 +481,24 @@ fun AppListScreen(
             }
         }
     }
+    val cols = gridColumns.coerceIn(3, 6)
+    val displayRows = remember(rows, grid, cols) {
+        if (!grid) rows
+        else buildList {
+            val batch = mutableListOf<ListRow.App>()
+            fun flush() {
+                if (batch.isNotEmpty()) {
+                    batch.chunked(cols).forEach { add(ListRow.AppGrid(it)) }
+                    batch.clear()
+                }
+            }
+            for (r in rows) {
+                if (r is ListRow.App) batch += r else { flush(); add(r) }
+            }
+            flush()
+        }
+    }
+    val gridRowHeight = ((LocalConfiguration.current.screenHeightDp - 140).dp / gridRows.coerceIn(4, 8)).coerceIn(72.dp, 160.dp)
     // Scrolling the list puts the keyboard away, and a new search starts from the top.
     val focus = LocalFocusManager.current
     LaunchedEffect(listState, focus) {
@@ -505,7 +536,7 @@ fun AppListScreen(
             is ListRow.MapsRow -> onLaunch(AppItem("search:maps", row.match.text, Launch.Link(MiniLink.maps(row.match.text))))
             is ListRow.Event -> onLaunch(AppItem("search:event", row.match.title, Launch.Link(CalendarSearch.uri(row.match.eventId))))
             is ListRow.HiddenToggle -> onToggleHidden()
-            ListRow.Search, ListRow.Today, ListRow.Categories, is ListRow.Header, is ListRow.Section -> Unit
+            ListRow.Search, ListRow.Today, ListRow.Categories, is ListRow.Header, is ListRow.Section, is ListRow.AppGrid -> Unit
         }
     }
     val glide = LocalStyle.current.isClassic && !LocalReduceMotion.current
@@ -528,7 +559,7 @@ fun AppListScreen(
             bottom = insets.calculateBottomPadding() + 12.dp,
         ),
     ) {
-        rows.forEachIndexed { index, row ->
+        displayRows.forEachIndexed { index, row ->
             if (row is ListRow.Header) {
                 sectionHeader(row.key, onClick = onHeaderClick, animated = glide) { HeaderRow(row.letter, index, listState, openedAt, exiting, onHeaderClick) }
                 return@forEachIndexed
@@ -556,6 +587,9 @@ fun AppListScreen(
                     row.item, index, listState, openedAt, exiting, onLaunch, onLongPress,
                     highlight?.takeIf { it.appId == row.item.id && row.group.isEmpty() }, row.group,
                     picked = picked != null && row.item.id in picked,
+                )
+                is ListRow.AppGrid -> AppGridRow(
+                    row.items, cols, gridRowHeight, onLaunch, onLongPress, picked,
                 )
                 is ListRow.Section -> SectionRow(row.title, if (row.title == R.string.search_section_recent) onClearRecents else null)
                 is ListRow.Contact -> ResultRow(
@@ -647,14 +681,70 @@ fun AppListScreen(
     }
     // Where the list is, as a letter at the edge that can be dragged; only for the plain list, whose rows are the model's.
     if (query.isBlank() && !(searchFocused && recentSearches.isNotEmpty())) {
-        val headers = remember(model) { model.headerIndex.entries.map { it.value to it.key }.sortedBy { it.first } }
+        val headers = remember(displayRows) {
+            displayRows.mapIndexedNotNull { i, row -> if (row is ListRow.Header) i to row.letter else null }
+        }
         AlphaScroller(
-            listState, headers, rows.size,
+            listState, headers, displayRows.size,
             top = insets.calculateTopPadding() + 12.dp, bottom = insets.calculateBottomPadding() + 12.dp,
             modifier = Modifier.padding(end = sides.calculateEndPadding(direction)),
         )
     }
     }
+    }
+}
+
+@Composable
+private fun AppGridRow(
+    items: List<ListRow.App>,
+    columns: Int,
+    rowHeight: androidx.compose.ui.unit.Dp,
+    onLaunch: (AppItem) -> Unit,
+    onLongPress: (item: AppItem, top: Float, height: Float) -> Unit,
+    picked: Set<String>?,
+) {
+    val iconSize = if (columns >= 6) 38.dp else if (columns == 5) 42.dp else 46.dp
+    Row(
+        Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { entry ->
+            var top by remember { mutableFloatStateOf(0f) }
+            var height by remember { mutableFloatStateOf(0f) }
+            val selected = picked != null && entry.item.id in picked
+            androidx.compose.foundation.layout.Column(
+                Modifier
+                    .weight(1f)
+                    .testTag(if (entry.group.isEmpty()) "app:${entry.item.id}" else "app:${entry.group}:${entry.item.id}")
+                    .onGloballyPositioned { coords ->
+                        top = coords.positionInRoot().y
+                        height = coords.size.height.toFloat()
+                    }
+                    .metroPress(
+                        onClick = { onLaunch(entry.item) },
+                        onLongClick = { onLongPress(entry.item, top, height) },
+                    )
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    if (selected) Modifier.border(2.dp, LocalAccent.current, LocalStyle.current.squareShape).padding(2.dp) else Modifier,
+                ) {
+                    AppSquare(entry.item, iconSize)
+                }
+                MetroText(
+                    entry.item.label,
+                    size = 12.sp,
+                    weight = FontWeight.Normal,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        repeat(columns - items.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -665,7 +755,7 @@ fun AppListScreen(
 private fun ListRow.isActionable(): Boolean = when (this) {
     is ListRow.App, is ListRow.Answer, is ListRow.Contact, is ListRow.Setting, is ListRow.Web,
     is ListRow.LauncherSetting, is ListRow.Tile, is ListRow.Notification, is ListRow.File, is ListRow.Event, is ListRow.NoteResult, is ListRow.TodoResult, is ListRow.Message, is ListRow.FdroidApp, is ListRow.FdroidSearch, is ListRow.MapsRow -> true
-    ListRow.Search, ListRow.Today, ListRow.Categories, is ListRow.Header, is ListRow.Section, is ListRow.Recent, is ListRow.HiddenToggle -> false
+    ListRow.Search, ListRow.Today, ListRow.Categories, is ListRow.Header, is ListRow.Section, is ListRow.Recent, is ListRow.HiddenToggle, is ListRow.AppGrid -> false
 }
 
 /** "Thu 12 November, 15:30" (or without the time for an event of the whole day), in the language and clock of the phone. */

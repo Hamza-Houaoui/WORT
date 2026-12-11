@@ -1662,6 +1662,9 @@ fun LauncherApp(vm: LauncherViewModel) {
                             engine = settings.searchEngine,
                             onSearchSubmit = vm::rememberSearch,
                             compact = settings.compactList,
+                            grid = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.enabled,
+                            gridColumns = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.columns,
+                            gridRows = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.rows,
                             onDial = { number -> vm.dial(number, settings.voiceCallDirect && LivePermissions.isGranted(appContext, PhoneCalls.permission)) },
                             today = todayInfo,
                             onToday = { action ->

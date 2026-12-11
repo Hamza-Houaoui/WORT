@@ -186,9 +186,11 @@ class AppListGroupsUiTest : ScreenshotBase() {
         tap("apps:new")
         assertFalse(current.showNewApps)
         tap("apps:categories")
-        assertFalse(current.showCategories)
-        tap("apps:categories")
         assertTrue(current.showCategories)
+        tap("apps:categories")
+        assertFalse(current.showCategories)
+        tap("apps:grid")
+        assertTrue(com.metrowin.launcher.data.AppGridPrefs.read(androidx.test.core.app.ApplicationProvider.getApplicationContext()).enabled)
     }
 
     @Test

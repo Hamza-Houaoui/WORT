@@ -627,7 +627,7 @@ data class LauncherSettings(
     /** The button that shows the hidden apps in the app list asks for the screen lock (or the fingerprint) first. */
     val hiddenAppsLock: Boolean = false,
     /** Chips under the search box that filter the list by what the apps say they are. */
-    val showCategories: Boolean = true,
+    val showCategories: Boolean = false,
     /** Names the user gave to apps, by [com.metrowin.launcher.model.AppItem.id]. */
     val appLabels: Map<String, String> = emptyMap(),
     /** Apps that ask for the screen lock before they open, as app ids. */
@@ -891,5 +891,43 @@ class SettingsStore(context: Context) {
             val app = context.applicationContext ?: context
             return shared?.takeIf { it.owner === app } ?: SettingsStore(app).also { shared = it }
         }
+    }
+}
+
+/** App drawer grid settings, stored separately so LauncherSettings stays under the JVM 255-parameter ceiling. */
+data class AppGridConfig(val enabled: Boolean = false, val columns: Int = 4, val rows: Int = 5)
+
+object AppGridPrefs {
+    private val _state = kotlinx.coroutines.flow.MutableStateFlow(AppGridConfig())
+    @Volatile
+    private var loaded = false
+
+    fun state(context: Context): kotlinx.coroutines.flow.StateFlow<AppGridConfig> {
+        if (!loaded) {
+            _state.value = read(context)
+            loaded = true
+        }
+        return _state
+    }
+
+    fun read(context: Context): AppGridConfig {
+        val p = Prefs.main(context)
+        return AppGridConfig(
+            enabled = p.getBoolean("app_grid", false),
+            columns = p.getInt("app_grid_cols", 4).coerceIn(3, 6),
+            rows = p.getInt("app_grid_rows", 5).coerceIn(4, 8),
+        )
+    }
+
+    fun update(context: Context, transform: (AppGridConfig) -> AppGridConfig) {
+        val current = if (loaded) _state.value else read(context)
+        val next = transform(current).let { it.copy(columns = it.columns.coerceIn(3, 6), rows = it.rows.coerceIn(4, 8)) }
+        Prefs.main(context).edit()
+            .putBoolean("app_grid", next.enabled)
+            .putInt("app_grid_cols", next.columns)
+            .putInt("app_grid_rows", next.rows)
+            .apply()
+        loaded = true
+        _state.value = next
     }
 }

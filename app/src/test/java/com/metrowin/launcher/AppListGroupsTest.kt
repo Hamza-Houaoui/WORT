@@ -230,7 +230,7 @@ class AppListGroupsTest {
         val withBlank = SettingsCodec.decode("""{"appLabels":{"app:a":"  ","app:b":"Beta"}}""")!!
         assertEquals(mapOf("app:b" to "Beta"), withBlank.appLabels)
         val defaults = LauncherSettings()
-        assertTrue(defaults.showFrequentApps && defaults.showNewApps && defaults.showCategories)
+        assertTrue(defaults.showFrequentApps && defaults.showNewApps && !defaults.showCategories)
         assertTrue(defaults.appLabels.isEmpty() && defaults.lockedApps.isEmpty())
         assertTrue(AppLabels.encode(mapOf("b" to "2", "a" to "1")).let { it is JSONObject && it.length() == 2 })
     }
