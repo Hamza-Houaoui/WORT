@@ -8,7 +8,6 @@ import com.metrowin.launcher.dialer.CallHistoryActivity
 import com.metrowin.launcher.dialer.DialerActivity
 import com.metrowin.launcher.dialer.PeopleActivity
 import com.metrowin.launcher.fdroid.FdroidActivity
-import com.metrowin.launcher.files.FilesActivity
 import com.metrowin.launcher.mail.MailActivity
 import com.metrowin.launcher.maps.MapsActivity
 import com.metrowin.launcher.music.NowPlayingActivity
@@ -36,7 +35,6 @@ object MiniApps {
         "voicerecorder" to RecorderActivity::class.java,
         "calendar" to CalendarActivity::class.java,
         "wallet" to WalletActivity::class.java,
-        "files" to FilesActivity::class.java,
         "fdroid" to FdroidActivity::class.java,
         "maps" to MapsActivity::class.java,
         "photohub" to PhotosActivity::class.java,

@@ -134,7 +134,7 @@ object MetroCatalog {
         StockApp(
             "files", R.string.stock_files, Glyph.Files,
             pkg(
-                "com.google.android.apps.nbu.files", "com.google.android.documentsui", "com.sec.android.app.myfiles",
+                "zte.com.cn.filer", "com.google.android.apps.nbu.files", "com.google.android.documentsui", "com.sec.android.app.myfiles",
                 "com.android.documentsui", "com.mi.android.globalFileexplorer",
             ),
         ),
