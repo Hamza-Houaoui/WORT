@@ -45,7 +45,7 @@ enum class Mark {
 
     // The rest of the signs of the bars and of the lists (see [Mark.of]): thin line, square ends, sharp corners.
     Search, Menu, Star, StarFill, Folder, Archive, Mail, Swap, Sort, Clock, Timer, Home, Calendar, Moon, Copy, Backspace,
-    Window, ReplyAll, FlagFill, Circle, Reading, Pin, Gift, Share, CallIn, CallMissed, Heart, HeartFill, Stop, Box, Line, Ellipse, Move;
+    Window, ReplyAll, FlagFill, Circle, Reading, Pin, Gift, Share, CallIn, CallMissed, Heart, HeartFill, Stop, Box, Line, Ellipse, Move, Dialpad;
 
     /** A sign that points somewhere (back, forward, play, a call coming in): a layout that reads right to left draws it the other way round. */
     val directional: Boolean get() = this in DIRECTIONAL
@@ -226,6 +226,12 @@ internal fun markSpec(mark: Mark): Spec = when (mark) {
     Mark.Ellipse -> spec(stroke("M10 50A40 28 0 1 0 90 50A40 28 0 1 0 10 50Z"))
     Mark.Move -> spec(stroke("M10 50H90", "M28 32L10 50L28 68", "M72 32L90 50L72 68"))
     Mark.Box -> spec(stroke(rect(18f, 18f, 64f, 64f)))
+    Mark.Dialpad -> spec(fill(
+        circle(24f, 18f, 7f), circle(50f, 18f, 7f), circle(76f, 18f, 7f),
+        circle(24f, 41f, 7f), circle(50f, 41f, 7f), circle(76f, 41f, 7f),
+        circle(24f, 64f, 7f), circle(50f, 64f, 7f), circle(76f, 64f, 7f),
+        circle(50f, 86f, 7f),
+    ))
 }
 
 private const val STAR = "M50 10L61 38L91 40L68 59L76 88L50 72L24 88L32 59L9 40L39 38Z"

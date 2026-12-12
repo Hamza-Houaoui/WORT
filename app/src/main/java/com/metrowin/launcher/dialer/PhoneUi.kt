@@ -308,13 +308,13 @@ internal fun CallQuickIcons(number: String, tagPrefix: String, key: Long, modifi
             Modifier.size(36.dp).testTag("$tagPrefix:video:$key").metroPress(onClick = { startMeetVideoCall(context, number) }),
             contentAlignment = Alignment.Center,
         ) {
-            VideoCamIcon(accent, 20.dp)
+            VideoCamIcon(Color(0xFFFFC107), 20.dp)
         }
         Box(
             Modifier.size(36.dp).testTag("$tagPrefix:whatsapp:$key").metroPress(onClick = { startWhatsApp(context, number) }),
             contentAlignment = Alignment.Center,
         ) {
-            WhatsAppIcon(accent, 20.dp)
+            WhatsAppIcon(Color(0xFF25D366), 20.dp)
         }
         Box(
             Modifier.size(36.dp).testTag("$tagPrefix:telegram:$key").metroPress(onClick = { startTelegram(context, number) }),

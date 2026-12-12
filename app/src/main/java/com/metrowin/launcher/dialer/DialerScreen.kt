@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ import com.metrowin.launcher.ui.components.AppBar
 import com.metrowin.launcher.ui.components.AppBarItem
 import com.metrowin.launcher.ui.components.ButtonRole
 import com.metrowin.launcher.ui.components.LetterTile
+import com.metrowin.launcher.ui.components.LocalAppTitle
 import com.metrowin.launcher.ui.components.MetroButton
 import com.metrowin.launcher.ui.components.MetroText
 import com.metrowin.launcher.ui.components.MetroTextField
@@ -214,7 +216,9 @@ fun DialerScreen(
         // Back from another page goes to the one the phone opened on; only from there it leaves.
         BackHandler(enabled = pager.currentPage != home) { scope.launch { pager.animateScrollToPage(home) } }
         Column(Modifier.fillMaxSize().topBarsPadding().navigationBarsPadding().cutoutSidesPadding().then(if (wide) Modifier else Modifier.centeredContent())) {
-            PivotHeader(titles.take(pages), pager, Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp))
+            CompositionLocalProvider(LocalAppTitle provides null) {
+                PivotHeader(titles.take(pages), pager, Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp))
+            }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide) Box(Modifier.weight(0.8f).fillMaxHeight().padding(horizontal = 24.dp)) { KeypadPage(number, onNumberChange, hasContacts, canCall, keys, prefs, ::call, ::voicemail, fresh) }
                 HorizontalPager(pager, Modifier.weight(1f).fillMaxHeight(), beyondViewportPageCount = 1) { page ->
@@ -241,7 +245,7 @@ fun DialerScreen(
                     listOf(AppBarItem(Mark.Search, titles[PAGE_CONTACTS]) { scope.launch { pager.animateScrollToPage(PAGE_CONTACTS) } })
                 } else {
                     listOf(
-                        AppBarItem("#", titles[PAGE_KEYPAD]) { scope.launch { pager.animateScrollToPage(PAGE_KEYPAD) } },
+                        AppBarItem(Mark.Dialpad, titles[PAGE_KEYPAD]) { scope.launch { pager.animateScrollToPage(PAGE_KEYPAD) } },
                         AppBarItem(Mark.Search, titles[PAGE_CONTACTS]) { scope.launch { pager.animateScrollToPage(PAGE_CONTACTS) } },
                     )
                 },
