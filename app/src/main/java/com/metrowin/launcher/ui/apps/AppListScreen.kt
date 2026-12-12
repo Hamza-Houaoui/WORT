@@ -24,7 +24,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -551,12 +558,38 @@ fun AppListScreen(
     // The word searched for is in the accent colour in the results of every style; only the classic look has them come in one after the other.
     CompositionLocalProvider(LocalCompactList provides compact, LocalSearchQuery provides query, LocalSearchFeather provides (LocalStyle.current.isClassic && query.isNotBlank())) {
     val currentDoubleTap by rememberUpdatedState(onDoubleTap)
+    var pullFocusToken by remember { mutableIntStateOf(0) }
+    val pullScope = rememberCoroutineScope()
+    val pullThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    val pullToSearch = remember(pullThresholdPx, listState) {
+        object : NestedScrollConnection {
+            var pulled = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    pulled += available.y
+                    if (pulled >= pullThresholdPx) {
+                        pulled = 0f
+                        pullFocusToken++
+                        pullScope.launch { listState.animateScrollToItem(0) }
+                    }
+                } else if (available.y < 0f) {
+                    pulled = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                pulled = 0f
+                return Velocity.Zero
+            }
+        }
+    }
     Box(modifier.fillMaxSize().then(if (onDoubleTap != null) Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { currentDoubleTap?.invoke() }) } else Modifier)) {
     LazyColumn(
         state = listState,
         // The top inset shrinks the list itself, not its content padding: a sticky heading sticks to the top of the list and
         // ignores the content padding, so it would sit under the status bar and cover the first row.
-        modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).scrollIndicator(listState),
+        modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).nestedScroll(pullToSearch).scrollIndicator(listState),
         contentPadding = PaddingValues(
             start = sides.calculateStartPadding(direction),
             end = sides.calculateEndPadding(direction),
@@ -572,7 +605,7 @@ fun AppListScreen(
             val content: @Composable () -> Unit = {
             when (row) {
                 ListRow.Today -> if (today != null) TodayCard(today, index, listState, openedAt, exiting, onToday)
-                ListRow.Search -> SearchRow(query, onQueryChange, searchFocus, onSearchFocusDone, onVoice, onSelect, onFocusChange = { searchFocused = it }, onSubmit = { typed ->
+                ListRow.Search -> SearchRow(query, onQueryChange, searchFocus + pullFocusToken, onSearchFocusDone, onVoice, onSelect, onFocusChange = { searchFocused = it }, onSubmit = { typed ->
                     onSearchSubmit(typed)
                     // The confirm of the keyboard opens the first row, as a touch on it would (in a pick of apps, it
                     // picks that one). With nothing typed there is no result, and the plain list is not one.
