@@ -54,7 +54,6 @@ import com.metrowin.launcher.data.SimRouting
 import com.metrowin.launcher.data.SimUse
 import com.metrowin.launcher.ui.components.SimPickDialog
 import com.metrowin.launcher.ui.components.SimSelector
-import com.metrowin.launcher.messages.MessagesActivity
 import com.metrowin.launcher.notifications.NotificationHub
 import com.metrowin.launcher.ui.anim.featherIn
 import com.metrowin.launcher.ui.anim.metroPress
@@ -120,7 +119,7 @@ fun ContactCard(target: Target, snapshot: PeopleSnapshot, prefs: PeoplePrefs, mo
             SimChoice.System -> place(number)
         }
     }
-    fun write(number: String) { runCatching { context.startActivity(Intent(context, MessagesActivity::class.java).putExtra(MessagesActivity.EXTRA_ADDRESS, number)) } }
+    fun write(number: String) { runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:${android.net.Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     fun open(intent: Intent?) { if (intent != null) runCatching { context.startActivity(intent) } }
 
     @Composable

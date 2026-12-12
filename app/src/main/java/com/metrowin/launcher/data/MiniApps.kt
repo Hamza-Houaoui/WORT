@@ -11,7 +11,6 @@ import com.metrowin.launcher.fdroid.FdroidActivity
 import com.metrowin.launcher.files.FilesActivity
 import com.metrowin.launcher.mail.MailActivity
 import com.metrowin.launcher.maps.MapsActivity
-import com.metrowin.launcher.messages.MessagesActivity
 import com.metrowin.launcher.music.NowPlayingActivity
 import com.metrowin.launcher.news.NewsActivity
 import com.metrowin.launcher.notes.NotesActivity
@@ -27,7 +26,6 @@ import com.metrowin.launcher.wallet.WalletActivity
 object MiniApps {
     val activities: Map<String, Class<out Activity>> = mapOf(
         "mail" to MailActivity::class.java,
-        "messaging" to MessagesActivity::class.java,
         "phone" to DialerActivity::class.java,
         "callhistory" to CallHistoryActivity::class.java,
         "people" to PeopleActivity::class.java,

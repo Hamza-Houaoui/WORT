@@ -558,47 +558,6 @@
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
-        <!-- The messages app: opened for "send a message" links, and listed as an app of its own. Android needs all of the parts below to offer the launcher as the messaging app. -->
-        <activity
-            android:name=".messages.MessagesActivity"
-            android:taskAffinity="${applicationId}.mini.messages"
-            android:exported="true"
-            android:label="@string/messages_app_name"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
-            android:windowSoftInputMode="adjustResize|stateHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.SENDTO" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="sms" />
-                <data android:scheme="smsto" />
-                <data android:scheme="mms" />
-                <data android:scheme="mmsto" />
-            </intent-filter>
-        </activity>
-        <receiver
-            android:name=".messages.SmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_DELIVER" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name=".messages.MmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_WAP_PUSH">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
-                <data android:mimeType="application/vnd.wap.mms-message" />
-            </intent-filter>
-        </receiver>
-        <receiver android:name=".messages.SmsReplyReceiver" android:exported="false" />
-        <receiver android:name=".messages.SmsSentReceiver" android:exported="false" />
-        <receiver android:name=".messages.SmsDeliveredReceiver" android:exported="false" />
-        <receiver android:name=".messages.SmsActionReceiver" android:exported="false" />
         <service android:name=".mail.MailIdleService" android:exported="false" android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -608,19 +567,6 @@
         <service android:name=".files.FilesWorkService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- The downloads of the F-Droid mini app go on with the screen closed; it stops itself when none is under way. -->
         <service android:name=".fdroid.FdDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
-        <service
-            android:name=".messages.RespondViaMessageService"
-            android:exported="true"
-            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
-            <intent-filter>
-                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="sms" />
-                <data android:scheme="smsto" />
-                <data android:scheme="mms" />
-                <data android:scheme="mmsto" />
-            </intent-filter>
-        </service>
 
 
         <!-- The Metro Mail app -->

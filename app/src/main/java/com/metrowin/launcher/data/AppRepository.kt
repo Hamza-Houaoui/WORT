@@ -198,8 +198,8 @@ class AppRepository(private val context: Context) {
                     if (textTo != null) {
                         // A text found by the search: its conversation, in the messages of the launcher.
                         context.startActivity(
-                            Intent(context, com.metrowin.launcher.messages.MessagesActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(com.metrowin.launcher.messages.MessagesActivity.EXTRA_ADDRESS, textTo),
+                            Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:${android.net.Uri.encode(textTo)}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             options,
                         )
                     } else if (inside != null) {

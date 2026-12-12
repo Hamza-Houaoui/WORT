@@ -67,7 +67,6 @@ import com.metrowin.launcher.data.ContactSource
 import com.metrowin.launcher.data.LivePermissions
 import com.metrowin.launcher.data.PeopleReader
 import com.metrowin.launcher.data.RecentCall
-import com.metrowin.launcher.messages.MessagesActivity
 import com.metrowin.launcher.notifications.NotificationEntry
 import com.metrowin.launcher.notifications.NotificationHub
 import com.metrowin.launcher.ui.anim.featherIn
@@ -391,7 +390,7 @@ private fun QuickSheet(person: Person, prefs: PeoplePrefs, onOpen: (Person) -> U
         MetroButton(stringResource(R.string.pp_open), gap) { onOpen(person) }
         if (number != null) {
             MetroButton(stringResource(R.string.ppl_call), gap) { onClose(); DialerRole.call(context, number, direct = false) }
-            MetroButton(stringResource(R.string.ppl_message), gap) { onClose(); runCatching { context.startActivity(Intent(context, MessagesActivity::class.java).putExtra(MessagesActivity.EXTRA_ADDRESS, number)) } }
+            MetroButton(stringResource(R.string.ppl_message), gap) { onClose(); runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:${android.net.Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
         MetroButton(stringResource(if (person.starred || prefs.isFavourite(person.key)) R.string.pp_unfavourite else R.string.pp_favourite), gap) { prefs.toggleFavourite(person.key); onClose() }
         PeopleActions.share(person.key)?.let { share -> MetroButton(stringResource(R.string.pp_share), gap) { onClose(); runCatching { context.startActivity(Intent.createChooser(share, null)) } } }

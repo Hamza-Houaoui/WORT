@@ -90,7 +90,6 @@ import com.metrowin.launcher.data.SimReader
 import com.metrowin.launcher.data.SimRouting
 import com.metrowin.launcher.data.SimUse
 import com.metrowin.launcher.ui.components.SimPickDialog
-import com.metrowin.launcher.messages.MessagesActivity
 import com.metrowin.launcher.model.Glyph
 import com.metrowin.launcher.ui.actioncenter.MetroToast
 import com.metrowin.launcher.ui.anim.metroPress
@@ -671,7 +670,7 @@ private fun HistoryPage(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MetroButton(stringResource(R.string.dialer_send_sms), Modifier.weight(1f).testTag("dialer:sms")) {
                     target = null
-                    runCatching { context.startActivity(Intent(context, MessagesActivity::class.java).putExtra(MessagesActivity.EXTRA_ADDRESS, latest.number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:${android.net.Uri.encode(latest.number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
                 // A caller the contacts do not know is shown by its number.
                 if (latest.name == latest.number) {

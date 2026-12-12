@@ -54,7 +54,6 @@ import com.metrowin.launcher.data.LivePermissions
 import com.metrowin.launcher.data.PeopleReader
 import com.metrowin.launcher.data.PhoneCalls
 import com.metrowin.launcher.data.RecentCall
-import com.metrowin.launcher.messages.MessagesActivity
 import com.metrowin.launcher.model.Glyph
 import com.metrowin.launcher.ui.actioncenter.MetroToast
 import com.metrowin.launcher.ui.anim.featherIn
@@ -232,7 +231,7 @@ private fun CallActions(call: RecentCall, onCall: (String) -> Unit, onDismiss: (
             MetroButton(stringResource(R.string.calls3_call), Modifier.weight(1f).testTag("calls:act:call")) { onCall(call.number) }
             MetroButton(stringResource(R.string.dialer_send_sms), Modifier.weight(1f).testTag("calls:act:sms")) {
                 onDismiss()
-                runCatching { context.startActivity(Intent(context, MessagesActivity::class.java).putExtra(MessagesActivity.EXTRA_ADDRESS, call.number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(call.number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }
         if (known) {
