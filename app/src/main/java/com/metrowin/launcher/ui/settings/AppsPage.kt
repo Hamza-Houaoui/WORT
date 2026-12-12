@@ -64,6 +64,11 @@ fun AppsPage(env: SettingsEnv) {
                 onChange = { value -> AppGridPrefs.update(context) { it.copy(enabled = value) } },
                 hint = stringResource(R.string.apps_grid_hint), tag = "apps:grid", id = "apps.grid",
             )
+            ToggleSetting(
+                "Windows Phone icons", gridConfig.metroIcons,
+                onChange = { value -> AppGridPrefs.update(context) { it.copy(metroIcons = value) } },
+                hint = "Convert all app icons to flat white Metro style across all themes", tag = "apps:metro_icons", id = "apps.metro_icons",
+            )
             if (gridConfig.enabled) {
                 val colChoices = listOf(3, 4, 5, 6)
                 OptionList(

@@ -894,8 +894,8 @@ class SettingsStore(context: Context) {
     }
 }
 
-/** App drawer grid settings, stored separately so LauncherSettings stays under the JVM 255-parameter ceiling. */
-data class AppGridConfig(val enabled: Boolean = false, val columns: Int = 4, val rows: Int = 5)
+/** App drawer grid and icon settings, stored separately so LauncherSettings stays under the JVM 255-parameter ceiling. */
+data class AppGridConfig(val enabled: Boolean = false, val columns: Int = 4, val rows: Int = 5, val metroIcons: Boolean = false)
 
 object AppGridPrefs {
     private val _state = kotlinx.coroutines.flow.MutableStateFlow(AppGridConfig())
@@ -916,6 +916,7 @@ object AppGridPrefs {
             enabled = p.getBoolean("app_grid", false),
             columns = p.getInt("app_grid_cols", 4).coerceIn(3, 6),
             rows = p.getInt("app_grid_rows", 5).coerceIn(4, 8),
+            metroIcons = p.getBoolean("metro_white_icons", false),
         )
     }
 
@@ -926,6 +927,7 @@ object AppGridPrefs {
             .putBoolean("app_grid", next.enabled)
             .putInt("app_grid_cols", next.columns)
             .putInt("app_grid_rows", next.rows)
+            .putBoolean("metro_white_icons", next.metroIcons)
             .apply()
         loaded = true
         _state.value = next

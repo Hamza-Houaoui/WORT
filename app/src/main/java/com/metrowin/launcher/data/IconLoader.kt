@@ -75,7 +75,18 @@ class IconLoader(context: Context) {
         revision++
     }
 
-    private fun key(item: AppItem, sizePx: Int) = "${item.id}@$sizePx${if (glass) "g" else ""}"
+    /** Icons flattened to pure white Windows Phone Metro silhouettes across all theme styles. */
+    @Volatile
+    private var metroWhite = false
+
+    fun useMetroWhite(on: Boolean) {
+        if (metroWhite == on) return
+        metroWhite = on
+        cache.evictAll()
+        revision++
+    }
+
+    private fun key(item: AppItem, sizePx: Int) = "${item.id}@$sizePx${if (glass) "g" else ""}${if (metroWhite) "m" else ""}"
 
     /** The packs the apps with an icon of their own choice use, by package, and the choices (see [IconPicks]). */
     @Volatile
@@ -112,7 +123,7 @@ class IconLoader(context: Context) {
      * no icon of the user's choice), as it changes with nothing but the app. The name has the time the app was updated, so an update makes a new file.
      */
     private fun diskFile(item: AppItem, sizePx: Int, packageName: String): File? {
-        if (pack != null || glass || picks[item.id] != null) return null
+        if (pack != null || glass || metroWhite || picks[item.id] != null) return null
         val updated = runCatching { pm.getPackageInfo(packageName, 0).lastUpdateTime }.getOrNull() ?: return null
         return File(diskDir, "${item.id.replace(Regex("[^A-Za-z0-9.]"), "-")}_${updated}_$sizePx.png")
     }
@@ -155,9 +166,9 @@ class IconLoader(context: Context) {
                 val current = IconPicks.packFor(pick, pack, others)
                 val own = (pick?.drawable?.let { current?.drawable(it) } ?: current?.iconFor(activity.component))?.let { render(it, sizePx) }
                 val icon = own ?: render(iconOf(activity), sizePx).let { original -> current?.dress(original, sizePx, activity.component.packageName) ?: original }
-                val shown = if (glass) glassOf(icon) else icon
+                val shown = if (glass && !metroWhite) glassOf(icon) else icon
                 shown.also { if (item.isWork) drawWorkBadge(it) else if (item.isPrivate) drawPrivateBadge(it) }
-            }.getOrNull()?.also { if (pack == null && !glass && picks[item.id] == null) writeDisk(file, it) }
+            }.getOrNull()?.also { if (pack == null && !glass && !metroWhite && picks[item.id] == null) writeDisk(file, it) }
         }
         if (bitmap != null) cache.put(key, bitmap)
         return bitmap
@@ -173,7 +184,7 @@ class IconLoader(context: Context) {
         if (!item.pinOnly) return null
         val key = key(item, sizePx)
         cache.get(key)?.let { return it }
-        val bitmap = withContext(Dispatchers.IO) { runCatching { render(pm.getApplicationIcon(pkg), sizePx).let { if (glass) glassOf(it) else it } }.getOrNull() }
+        val bitmap = withContext(Dispatchers.IO) { runCatching { render(pm.getApplicationIcon(pkg), sizePx).let { if (glass && !metroWhite) glassOf(it) else it } }.getOrNull() }
         if (bitmap != null) cache.put(key, bitmap)
         return bitmap
     }
@@ -220,6 +231,25 @@ class IconLoader(context: Context) {
     private fun render(drawable: Drawable, size: Int): Bitmap {
         val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
+        if (metroWhite) {
+            if (drawable is AdaptiveIconDrawable) {
+                val full = (size * ADAPTIVE_CANVAS / ADAPTIVE_VISIBLE).roundToInt()
+                val offset = -(full - size) / 2
+                val mono = if (Build.VERSION.SDK_INT >= 33) drawable.monochrome?.mutate()?.apply { setTint(Color.WHITE) } else null
+                if (mono != null) {
+                    mono.setBounds(offset, offset, offset + full, offset + full)
+                    mono.draw(canvas)
+                    return bitmap
+                }
+                val fg = drawable.foreground ?: drawable
+                fg.setBounds(offset, offset, offset + full, offset + full)
+                fg.draw(canvas)
+                return tintWhite(bitmap)
+            }
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            return tintWhite(bitmap)
+        }
         if (drawable is AdaptiveIconDrawable) {
             // An adaptive icon is 108dp wide and only the centre 72dp is guaranteed to show. Draw the
             // layers across that centre without the system mask: square, like a Metro tile.
@@ -236,6 +266,15 @@ class IconLoader(context: Context) {
             drawable.draw(canvas)
         }
         return bitmap
+    }
+
+    private fun tintWhite(source: Bitmap): Bitmap {
+        val out = createBitmap(source.width, source.height)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+        }
+        Canvas(out).drawBitmap(source, 0f, 0f, paint)
+        return out
     }
 
     private companion object {

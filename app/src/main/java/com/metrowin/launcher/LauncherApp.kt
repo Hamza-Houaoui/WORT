@@ -1473,6 +1473,8 @@ fun LauncherApp(vm: LauncherViewModel) {
             openWeather = { weatherOpen = true }, speak = { InfoSpeech.speak(appContext, it) },
         )
     }
+    val metroIcons = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.metroIcons
+    LaunchedEffect(metroIcons) { vm.icons.useMetroWhite(metroIcons) }
     CompositionLocalProvider(
         LocalTimers provides timerStates,
         LocalInfoActions provides infoActions,
