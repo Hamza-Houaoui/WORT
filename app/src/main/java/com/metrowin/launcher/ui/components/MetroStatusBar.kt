@@ -273,22 +273,19 @@ fun MetroStatusBar(
         }
         if (on(StatusItem.Wifi)) reading.wifi?.let { Said(R.string.a11y_sb_wifi) { WifiFan(it, color) } }
     }
-    val batteryPart: @Composable () -> Unit = {
-        if (on(StatusItem.Saver) && reading.saver) Said(R.string.a11y_sb_saver) { SaverPlus(color) }
-        // As on Windows Phone 8.1 the clock is to the left of the battery.
+    val timePart: @Composable () -> Unit = {
         if (on(StatusItem.Time)) MetroText(
             ClockFormat.time(clock, is24, java.util.Locale.getDefault()), size = MetroType.Caption, color = color, maxLines = 1,
             modifier = Modifier.testTag("statusbar:time"),
         )
-        if (on(StatusItem.BatteryPercent)) battery?.let {
-            val said = stringResource(R.string.a11y_sb_battery, it.percent)
-            MetroText("${it.percent}%", size = MetroType.Caption, color = color, maxLines = 1, modifier = Modifier.testTag("statusbar:battery").semantics { contentDescription = said })
-        }
+    }
+    val batteryPart: @Composable () -> Unit = {
+        if (on(StatusItem.Saver) && reading.saver) Said(R.string.a11y_sb_saver) { SaverPlus(color) }
         if (on(StatusItem.Battery)) battery?.let {
             val charging = it.state == BatteryState.Charging
             val sweep = rememberChargeSweep(charging && chargeAnimation, ChargeAnnounce.plugs.collectAsState().value)
             if (charging) Said(R.string.a11y_sb_charging) { Bolt(color, alpha = { 1f - 0.55f * sin(PI.toFloat() * sweep.value) }) }
-            BatteryCell(it, color, sweep = { sweep.value })
+            BatteryCell(it, color, showPercent = on(StatusItem.BatteryPercent), sweep = { sweep.value })
         }
     }
     val gap = Arrangement.spacedBy(7.dp)
@@ -304,14 +301,16 @@ fun MetroStatusBar(
             // A camera in the middle: what is on the left stays on its left, the rest on its right, and none of it is under the glass.
             val room = (holes.centerStart!! - 10.dp - holes.left).coerceAtLeast(0.dp)
             Row(Modifier.width(room), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-                notificationsPart(); togglesPart(); radiosPart()
+                timePart(); notificationsPart(); togglesPart(); radiosPart()
             }
             Spacer(Modifier.width(holes.centerEnd!! - holes.centerStart))
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.End)) {
                 batteryPart()
             }
         } else {
-            notificationsPart()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+                timePart(); notificationsPart()
+            }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
                 togglesPart(); radiosPart(); batteryPart()
@@ -443,38 +442,57 @@ internal fun Bolt(color: Color, modifier: Modifier = Modifier.size(width = 7.dp,
     }
 }
 
-/** The battery lying down with its nub; filled to the charge, red when it is low. */
+/** The Windows Phone sharp-cornered battery lying down with its nub, continuous fill, and optional percentage inside. */
 @Composable
 internal fun BatteryCell(
     battery: BatteryInfo,
     color: Color,
     modifier: Modifier = Modifier.size(width = 20.dp, height = 11.dp),
+    showPercent: Boolean = false,
     /** 0 to 1: how far the faint fill has gone from the charge toward full, while charging (see [rememberChargeSweep]); read in the draw block. */
     sweep: () -> Float = { 0f },
 ) {
-    Canvas(modifier) {
-        val stroke = 1.2.dp.toPx()
-        val nub = 2.dp.toPx()
-        val body = size.width - nub
-        drawRoundRect(color, size = Size(body, size.height), cornerRadius = CornerRadius(1.dp.toPx()), style = Stroke(stroke))
-        drawRect(color, topLeft = Offset(body, size.height * 0.3f), size = Size(nub, size.height * 0.4f))
-        val inner = body - stroke * 4
-        // Five segments with a hair between them, as many lit as the charge fills (at least one while there is any charge).
-        val segments = 5
-        val gap = 0.8.dp.toPx()
-        val width = (inner - gap * (segments - 1)) / segments
-        val lit = if (battery.percent <= 0) 0 else ((battery.percent * segments + 50) / 100).coerceIn(1, segments)
-        val low = battery.percent <= 15 && battery.state == BatteryState.Discharging
-        val s = sweep()
-        // While charging the segments above the charge fade in as the sweep goes by.
-        val reach = (segments - lit) * s
-        for (i in 0 until segments) {
-            val shade = when {
-                i < lit -> if (low) Danger else color
-                s > 0f && i - lit < reach -> color.copy(alpha = 0.55f * (1f - s * s))
-                else -> continue
+    val boxMod = if (showPercent) Modifier.size(width = 28.dp, height = 13.dp) else modifier
+    val said = stringResource(R.string.a11y_sb_battery, battery.percent)
+    Box(boxMod, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 1.3.dp.toPx()
+            val nub = 2.dp.toPx()
+            val body = size.width - nub
+            drawRect(color, topLeft = Offset(stroke / 2f, stroke / 2f), size = Size(body - stroke, size.height - stroke), style = Stroke(stroke))
+            drawRect(color, topLeft = Offset(body, size.height * 0.28f), size = Size(nub, size.height * 0.44f))
+            val pad = stroke * 1.6f
+            val innerW = (body - pad * 2f).coerceAtLeast(0f)
+            val innerH = (size.height - pad * 2f).coerceAtLeast(0f)
+            val frac = (battery.percent.coerceIn(0, 100) / 100f)
+            val low = battery.percent <= 15 && battery.state == BatteryState.Discharging
+            val fillColor = when {
+                low -> Danger
+                showPercent -> color.copy(alpha = 0.35f)
+                else -> color
             }
-            drawRect(shade, topLeft = Offset(stroke * 2 + i * (width + gap), stroke * 2), size = Size(width, size.height - stroke * 4))
+            if (frac > 0f) {
+                drawRect(fillColor, topLeft = Offset(pad, pad), size = Size(innerW * frac, innerH))
+            }
+            val s = sweep()
+            if (s > 0f && frac < 1f) {
+                val extra = (1f - frac) * s
+                drawRect(
+                    color.copy(alpha = (if (showPercent) 0.25f else 0.45f) * (1f - s * s)),
+                    topLeft = Offset(pad + innerW * frac, pad),
+                    size = Size(innerW * extra, innerH),
+                )
+            }
+        }
+        if (showPercent) {
+            MetroText(
+                battery.percent.toString(),
+                size = 9.sp,
+                weight = FontWeight.SemiBold,
+                color = color,
+                maxLines = 1,
+                modifier = Modifier.padding(end = 2.dp).testTag("statusbar:battery").semantics { contentDescription = said },
+            )
         }
     }
 }
