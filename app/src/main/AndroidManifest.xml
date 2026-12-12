@@ -359,47 +359,6 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".maps.MapsActivity"
-            android:taskAffinity="${applicationId}.mini.maps"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
-            android:exported="true"
-            android:label="@string/stock_maps"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize|stateHidden">
-            <!-- A place from another app: a geo: link, a link of OpenStreetMap, or a text shared to the map. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="geo" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="www.openstreetmap.org" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
-        <!-- Records a track of the position while the map is not on screen: a notification to see it, hold it and stop it. -->
-        <!-- The reminders of a public transport trip: they ring at their moment, and are set again once after a reboot or an update of the launcher (Android forgets them). -->
-        <receiver android:name=".maps.TransitAlarmReceiver" android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
-            </intent-filter>
-        </receiver>
-
-        <service
-            android:name=".maps.TrackService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
 
         <!-- "Share" in any app: the words or the pictures become a note, a thing to do or a card of the wallet. -->
         <activity
