@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -707,19 +708,28 @@ private fun AppGridRow(
     onLongPress: (item: AppItem, top: Float, height: Float) -> Unit,
     picked: Set<String>?,
 ) {
-    val iconSize = (rowHeight - 28.dp).coerceIn(40.dp, 64.dp)
+    val style = LocalStyle.current
+    val gap = style.tileGap
+    val accent = LocalAccent.current
+    val ink = LocalMetroColors.current.tileContent
+    val iconSize = when {
+        columns >= 6 -> 28.dp
+        columns == 5 -> 34.dp
+        columns == 4 -> 40.dp
+        else -> 48.dp
+    }
     Row(
-        Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 10.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = gap),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         items.forEach { entry ->
             var top by remember { mutableFloatStateOf(0f) }
             var height by remember { mutableFloatStateOf(0f) }
             val selected = picked != null && entry.item.id in picked
-            androidx.compose.foundation.layout.Column(
+            Box(
                 Modifier
                     .weight(1f)
+                    .aspectRatio(1f)
                     .testTag(if (entry.group.isEmpty()) "app:${entry.item.id}" else "app:${entry.group}:${entry.item.id}")
                     .onGloballyPositioned { coords ->
                         top = coords.positionInRoot().y
@@ -729,22 +739,20 @@ private fun AppGridRow(
                         onClick = { onLaunch(entry.item) },
                         onLongClick = { onLongPress(entry.item, top, height) },
                     )
-                    .padding(horizontal = 1.dp, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                    .clip(style.tileShape)
+                    .background(accent)
+                    .then(if (selected) Modifier.border(2.dp, ink, style.tileShape) else Modifier),
             ) {
-                Box(
-                    if (selected) Modifier.border(2.dp, LocalAccent.current, LocalStyle.current.squareShape).padding(2.dp) else Modifier,
-                ) {
+                Box(Modifier.align(Alignment.Center).padding(bottom = 12.dp)) {
                     AppSquare(entry.item, iconSize)
                 }
                 MetroText(
                     entry.item.label,
-                    size = 11.sp,
+                    size = if (columns >= 5) 10.sp else 12.sp,
                     weight = FontWeight.Normal,
                     maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 3.dp),
+                    color = ink,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
                 )
             }
         }
