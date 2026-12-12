@@ -2,6 +2,7 @@ package com.metrowin.launcher.ui.apps
 
 import com.metrowin.launcher.ui.anim.featherIn
 import com.metrowin.launcher.ui.components.scrollIndicator
+import com.metrowin.launcher.ui.components.topBarsPadding
 import com.metrowin.launcher.ui.components.pageSide
 import com.metrowin.launcher.data.AppList
 import com.metrowin.launcher.data.LaunchPlans
@@ -417,15 +418,24 @@ fun AppListScreen(
     val direction = LocalLayoutDirection.current
     // While searching the list is just the matches, without letter headers, followed by what else was found.
     var searchFocused by remember { mutableStateOf(false) }
+    val frequentApps = remember(model) {
+        model.rows.mapNotNull { (it as? ListRow.App)?.takeIf { a -> a.group == AppListModel.GROUP_FREQUENT } }
+    }
+    val showBottomFrequent = query.isBlank() && frequentApps.isNotEmpty()
     val rows = remember(model, query, results, global, answers, recentSearches, searchFocused, hiddenApps, hiddenOpen) {
         if (query.isBlank()) {
+            val base = model.rows.filterNot {
+                (it is ListRow.Section && it.title == R.string.list_frequent) || (it is ListRow.App && it.group == AppListModel.GROUP_FREQUENT)
+            }
             if (searchFocused && recentSearches.isNotEmpty()) {
                 // The chips come right under the box, the searches made before under them; the list stays below.
-                model.withRecents(recentSearches)
+                model.withRecents(recentSearches).filterNot {
+                    (it is ListRow.Section && it.title == R.string.list_frequent) || (it is ListRow.App && it.group == AppListModel.GROUP_FREQUENT)
+                }
             } else if (hiddenApps.isEmpty()) {
-                model.rows
+                base
             } else {
-                model.rows + ListRow.HiddenToggle(hiddenApps.size, hiddenOpen) + if (hiddenOpen) hiddenApps.map { ListRow.App(it, "h") } else emptyList()
+                base + ListRow.HiddenToggle(hiddenApps.size, hiddenOpen) + if (hiddenOpen) hiddenApps.map { ListRow.App(it, "h") } else emptyList()
             }
         } else {
             buildList {
@@ -584,17 +594,18 @@ fun AppListScreen(
             }
         }
     }
-    Box(modifier.fillMaxSize().then(if (onDoubleTap != null) Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { currentDoubleTap?.invoke() }) } else Modifier)) {
+    Column(modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f).fillMaxWidth().then(if (onDoubleTap != null) Modifier.pointerInput(Unit) { detectTapGestures(onDoubleTap = { currentDoubleTap?.invoke() }) } else Modifier)) {
     LazyColumn(
         state = listState,
         // The top inset shrinks the list itself, not its content padding: a sticky heading sticks to the top of the list and
         // ignores the content padding, so it would sit under the status bar and cover the first row.
-        modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()).nestedScroll(pullToSearch).scrollIndicator(listState),
+        modifier = Modifier.fillMaxSize().topBarsPadding().nestedScroll(pullToSearch).scrollIndicator(listState),
         contentPadding = PaddingValues(
             start = sides.calculateStartPadding(direction),
             end = sides.calculateEndPadding(direction),
             top = 12.dp,
-            bottom = insets.calculateBottomPadding() + 12.dp,
+            bottom = if (showBottomFrequent) 8.dp else insets.calculateBottomPadding() + 12.dp,
         ),
     ) {
         displayRows.forEachIndexed { index, row ->
@@ -724,9 +735,32 @@ fun AppListScreen(
         }
         AlphaScroller(
             listState, headers, displayRows.size,
-            top = insets.calculateTopPadding() + 12.dp, bottom = insets.calculateBottomPadding() + 12.dp,
+            top = insets.calculateTopPadding() + 12.dp, bottom = if (showBottomFrequent) 8.dp else insets.calculateBottomPadding() + 12.dp,
             modifier = Modifier.padding(end = sides.calculateEndPadding(direction)),
         )
+    }
+    }
+    if (showBottomFrequent) {
+        val topFrequent = frequentApps.take(4)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(LocalMetroColors.current.background)
+                .padding(
+                    start = sides.calculateStartPadding(direction),
+                    end = sides.calculateEndPadding(direction),
+                    top = 4.dp,
+                    bottom = insets.calculateBottomPadding() + 6.dp,
+                ),
+        ) {
+            MetroText(
+                stringResource(R.string.list_frequent),
+                size = 14.sp,
+                color = LocalMetroColors.current.subtle,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            AppGridRow(topFrequent, topFrequent.size.coerceAtLeast(1), 76.dp, onLaunch, onLongPress, picked)
+        }
     }
     }
     }
