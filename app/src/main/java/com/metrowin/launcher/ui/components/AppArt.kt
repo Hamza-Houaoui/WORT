@@ -74,11 +74,22 @@ fun AppArt(item: AppItem, size: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun AppSquare(item: AppItem, size: Dp, modifier: Modifier = Modifier) {
     val glyph = item.glyph
+    val loader = LocalIconLoader.current
+    // Read revision so toggling Windows Phone white icons recomposes AppSquare immediately.
+    @Suppress("UNUSED_VARIABLE")
+    val rev = loader?.revision
+    val metroWhite = glyph == null && loader?.metroWhiteEnabled == true
     Box(
-        modifier.size(size).then(if (glyph != null) Modifier.litFill(true) else (LocalIconShape.current?.let { Modifier.clip(it) } ?: Modifier.squareClip()).background(LocalMetroColors.current.surface)),
+        modifier.size(size).then(
+            if (glyph != null) Modifier.litFill(true)
+            else if (metroWhite) Modifier
+            else (LocalIconShape.current?.let { Modifier.clip(it) } ?: Modifier.squareClip()).background(LocalMetroColors.current.surface),
+        ),
         contentAlignment = Alignment.Center,
     ) {
-        if (glyph != null) GlyphIcon(glyph, size * GLYPH_IN_SQUARE, color = onAccent()) else AppIcon(item, size)
+        if (glyph != null) GlyphIcon(glyph, size * GLYPH_IN_SQUARE, color = onAccent())
+        else if (metroWhite) AppIcon(item, size * GLYPH_IN_SQUARE)
+        else AppIcon(item, size)
     }
 }
 

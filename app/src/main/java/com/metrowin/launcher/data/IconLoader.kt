@@ -79,6 +79,8 @@ class IconLoader(context: Context) {
     @Volatile
     private var metroWhite = false
 
+    val metroWhiteEnabled: Boolean get() = metroWhite
+
     fun useMetroWhite(on: Boolean) {
         if (metroWhite == on) return
         metroWhite = on
@@ -239,16 +241,16 @@ class IconLoader(context: Context) {
                 if (mono != null) {
                     mono.setBounds(offset, offset, offset + full, offset + full)
                     mono.draw(canvas)
-                    return bitmap
+                    return tintWhite(bitmap)
                 }
                 val fg = drawable.foreground ?: drawable
                 fg.setBounds(offset, offset, offset + full, offset + full)
                 fg.draw(canvas)
-                return tintWhite(bitmap)
+                return toMetroWhite(bitmap)
             }
             drawable.setBounds(0, 0, size, size)
             drawable.draw(canvas)
-            return tintWhite(bitmap)
+            return toMetroWhite(bitmap)
         }
         if (drawable is AdaptiveIconDrawable) {
             // An adaptive icon is 108dp wide and only the centre 72dp is guaranteed to show. Draw the
@@ -275,6 +277,45 @@ class IconLoader(context: Context) {
         }
         Canvas(out).drawBitmap(source, 0f, 0f, paint)
         return out
+    }
+
+    /** Turns an icon into a crisp pure-white Metro glyph; strips solid circle/square backgrounds when present. */
+    private fun toMetroWhite(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        val pixels = IntArray(w * h).also { source.getPixels(it, 0, w, 0, 0, w, h) }
+        var opaqueCount = 0
+        val buckets = HashMap<Int, Int>()
+        for (p in pixels) {
+            if ((p ushr 24) >= 180) {
+                opaqueCount++
+                val q = ((p ushr 20 and 0xF) shl 8) or ((p ushr 12 and 0xF) shl 4) or (p ushr 4 and 0xF)
+                buckets[q] = (buckets[q] ?: 0) + 1
+            }
+        }
+        // If most of the icon is already transparent (a clean foreground layer), tinting to white is exact.
+        val opaqueRatio = opaqueCount.toFloat() / pixels.size.coerceAtLeast(1)
+        val topBucket = buckets.maxByOrNull { it.value }
+        val dominantShare = (topBucket?.value ?: 0).toFloat() / opaqueCount.coerceAtLeast(1)
+        if (opaqueRatio < 0.45f || topBucket == null || dominantShare < 0.35f) return tintWhite(source)
+
+        // Otherwise strip the dominant solid background color (e.g. a white/colored circle or square) and render the logo in pure white.
+        val bgR = ((topBucket.key ushr 8) and 0xF) * 17
+        val bgG = ((topBucket.key ushr 4) and 0xF) * 17
+        val bgB = (topBucket.key and 0xF) * 17
+        val out = IntArray(pixels.size)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val a = p ushr 24
+            if (a < 24) continue
+            val r = (p ushr 16) and 0xFF
+            val g = (p ushr 8) and 0xFF
+            val b = p and 0xFF
+            val dist = kotlin.math.abs(r - bgR) + kotlin.math.abs(g - bgG) + kotlin.math.abs(b - bgB)
+            val alpha = ((dist - 24) * 255 / 72).coerceIn(0, 255) * a / 255
+            if (alpha > 0) out[i] = (alpha shl 24) or 0x00FFFFFF
+        }
+        return createBitmap(w, h).also { it.setPixels(out, 0, w, 0, 0, w, h) }
     }
 
     private companion object {
