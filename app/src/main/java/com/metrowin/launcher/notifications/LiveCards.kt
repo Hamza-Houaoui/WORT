@@ -9,7 +9,7 @@ data class MessageLine(val sender: String, val text: String, val time: Long = 0L
 
 /** What a media app is playing, read from its media session. */
 @Immutable
-data class NowPlaying(val title: String, val artist: String, val art: ImageBitmap?, val playing: Boolean)
+data class NowPlaying(val title: String, val artist: String, val art: ImageBitmap?, val playing: Boolean, val packageName: String = "")
 
 /**
  * Everything the live tiles need to know about one notification that is up now, read by the notification service. The
@@ -237,5 +237,5 @@ object LiveCards {
 
     /** The music playing in any app, the most recent notification first, or null when nothing is. */
     fun nowPlaying(notifications: List<AppNotification>): NowPlaying? =
-        notifications.sortedByDescending { it.postTime }.firstNotNullOfOrNull { it.playing }
+        notifications.sortedByDescending { it.postTime }.firstNotNullOfOrNull { n -> n.playing?.copy(packageName = n.packageName) }
 }

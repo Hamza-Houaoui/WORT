@@ -196,17 +196,30 @@ fun TileFace(
                     LiveKind.Todo -> TodoFace(item, size, width, height, live.todo)
                     // Only the info tile reads the photos of this day, and it shows them itself.
                     LiveKind.Memories -> StaticFace(item, size, width, height)
-                    LiveKind.Phone, LiveKind.Messages, LiveKind.Mail, null ->
-                        if (item.photoPath != null) PhotoShortcutFace(item, size, width, height)
+                    LiveKind.Phone, LiveKind.Messages, LiveKind.Mail, null -> {
+                        val activeMedia = if (item.live == null && size != TileSize.Small) {
+                            live.nowPlaying?.takeIf { it.packageName.isNotEmpty() && it.packageName == item.packageName }
+                        } else null
+                        if (activeMedia != null) {
+                            val shown = listOf(LiveCard.Playing(activeMedia.title, activeMedia.artist, activeMedia.art, activeMedia.playing)) +
+                                faces.filter { it !is LiveCard.Playing }
+                            CardsFace(item, size, width, height, shown, seed)
+                            if (LocalTileFeatures.current.musicControls) {
+                                MusicControls(activeMedia.playing, Modifier.align(Alignment.BottomEnd))
+                            }
+                        } else if (item.photoPath != null) PhotoShortcutFace(item, size, width, height)
                         else if (faces.isNotEmpty()) CardsFace(item, size, width, height, faces, seed)
                         else StaticFace(item, size, width, height)
+                    }
                 }
             }
             // The faces of an app with something to say (the list of what is waiting, a chat) fill the top right with who and when: the
             // number goes to the bottom right corner, where the name of the app does not reach.
+            val hasMediaControls = item.live == null && size != TileSize.Small && LocalTileFeatures.current.musicControls &&
+                live.nowPlaying?.let { it.packageName.isNotEmpty() && it.packageName == item.packageName } == true
             val cardsTile = size != TileSize.Small && widget == null && item.data == null && item.photoPath == null && faces.isNotEmpty() &&
                 (item.live == null || item.live == LiveKind.Phone || item.live == LiveKind.Messages || item.live == LiveKind.Mail)
-            if (!iconic) CountBadge(count, size, Modifier.align(if (cardsTile) Alignment.BottomEnd else Alignment.TopEnd))
+            if (!iconic && !hasMediaControls) CountBadge(count, size, Modifier.align(if (cardsTile) Alignment.BottomEnd else Alignment.TopEnd))
         }
     }
 }
