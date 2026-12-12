@@ -108,6 +108,10 @@ object MetroCatalog {
             pkg("com.google.android.videos", "com.samsung.android.video", "org.videolan.vlc"),
         ),
         StockApp(
+            "maps", R.string.stock_maps, Glyph.Maps,
+            listOf(category(Intent.CATEGORY_APP_MAPS)) + pkg("com.google.android.apps.maps"),
+        ),
+        StockApp(
             "store", R.string.stock_store, Glyph.Store,
             pkg("com.android.vending", "com.sec.android.app.samsungapps", "com.huawei.appmarket"),
         ),
