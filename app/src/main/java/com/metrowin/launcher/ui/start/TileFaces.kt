@@ -183,7 +183,7 @@ fun TileFace(
                         if (shown.isNotEmpty() && size != TileSize.Small) {
                             CardsFace(item, size, width, height, shown, seed)
                             if (LocalTileFeatures.current.musicControls && live.nowPlaying != null) {
-                                MusicControls(live.nowPlaying.playing, Modifier.align(Alignment.BottomEnd))
+                                MusicControls(live.nowPlaying.playing, Modifier.align(Alignment.BottomEnd), packageName = live.nowPlaying.packageName)
                             }
                         } else {
                             StaticFace(item, size, width, height)
@@ -205,7 +205,7 @@ fun TileFace(
                                 faces.filter { it !is LiveCard.Playing }
                             CardsFace(item, size, width, height, shown, seed)
                             if (LocalTileFeatures.current.musicControls) {
-                                MusicControls(activeMedia.playing, Modifier.align(Alignment.BottomEnd))
+                                MusicControls(activeMedia.playing, Modifier.align(Alignment.BottomEnd), packageName = activeMedia.packageName)
                             }
                         } else if (item.photoPath != null) PhotoShortcutFace(item, size, width, height)
                         else if (faces.isNotEmpty()) CardsFace(item, size, width, height, faces, seed)

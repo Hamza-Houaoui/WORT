@@ -256,9 +256,12 @@ internal enum class Transport { Previous, Play, Pause, Next }
 
 /** Previous, play or pause, next: sent to the music that plays in any app (the same control the lock screen uses). */
 @Composable
-internal fun MusicControls(playing: Boolean, modifier: Modifier = Modifier) {
+internal fun MusicControls(playing: Boolean, modifier: Modifier = Modifier, packageName: String? = null) {
     val context = LocalContext.current
-    fun controller() = MediaSessions.best(MediaSessions.active(context))
+    fun controller() = MediaSessions.active(context).let { active ->
+        packageName?.takeIf { it.isNotEmpty() }?.let { pkg -> active.firstOrNull { it.packageName == pkg } }
+            ?: MediaSessions.best(active)
+    }
     Row(modifier.testTag("music:controls"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         TransportButton(Transport.Previous, "music:prev", label = stringResource(R.string.np_previous)) { controller()?.transportControls?.skipToPrevious() }
         TransportButton(if (playing) Transport.Pause else Transport.Play, "music:toggle", label = stringResource(if (playing) R.string.np_pause else R.string.np_play)) {
