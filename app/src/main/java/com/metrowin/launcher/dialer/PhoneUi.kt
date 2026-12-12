@@ -193,3 +193,55 @@ fun spokenDuration(seconds: Long): String = runCatching {
     if (seconds % 60 > 0 || parts.isEmpty()) parts += android.icu.util.Measure(seconds % 60, android.icu.util.MeasureUnit.SECOND)
     android.icu.text.MeasureFormat.getInstance(Locale.getDefault(), android.icu.text.MeasureFormat.FormatWidth.WIDE).formatMeasures(*parts.toTypedArray())
 }.getOrDefault("$seconds")
+
+/** Starts a direct Google Meet video call to [number], falling back to carrier video or dialer if Meet is unavailable. */
+internal fun startMeetVideoCall(context: android.content.Context, number: String) {
+    val clean = com.metrowin.launcher.data.PhoneCalls.clean(number)
+    if (clean.isBlank()) return
+    val meetPkg = "com.google.android.apps.tachyon"
+    val meetDataId = runCatching {
+        context.contentResolver.query(
+            android.provider.ContactsContract.Data.CONTENT_URI,
+            arrayOf(android.provider.ContactsContract.Data._ID, android.provider.ContactsContract.Data.DATA1),
+            "${android.provider.ContactsContract.Data.MIMETYPE} IN (?, ?)",
+            arrayOf("vnd.android.cursor.item/$meetPkg.phone.meet", "vnd.android.cursor.item/$meetPkg.phone"),
+            null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val candidate = com.metrowin.launcher.data.PhoneCalls.clean(c.getString(1).orEmpty())
+                if (candidate.isNotEmpty() && (candidate == clean || candidate.endsWith(clean) || clean.endsWith(candidate))) {
+                    return@use c.getLong(0)
+                }
+            }
+            null
+        }
+    }.getOrNull()
+    val launched = (meetDataId != null && runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.content.ContentUris.withAppendedId(android.provider.ContactsContract.Data.CONTENT_URI, meetDataId),
+            ).setPackage(meetPkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess) || runCatching {
+        context.startActivity(
+            android.content.Intent("$meetPkg.action.CALL", android.net.Uri.parse("tel:$clean"))
+                .setPackage(meetPkg)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess || runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_CALL, android.net.Uri.parse("tel:$clean"))
+                .putExtra("android.telecom.extra.START_CALL_WITH_VIDEO_STATE", 3)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+    if (!launched) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:$clean"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
