@@ -167,7 +167,7 @@ class IconLoader(context: Context) {
                 val pick = IconPick.parse(picks[item.id])
                 val current = IconPicks.packFor(pick, pack, others)
                 val own = (pick?.drawable?.let { current?.drawable(it) } ?: current?.iconFor(activity.component))?.let { render(it, sizePx) }
-                val icon = own ?: render(iconOf(activity), sizePx).let { original -> current?.dress(original, sizePx, activity.component.packageName) ?: original }
+                val icon = own ?: render(iconOf(activity), sizePx).let { original -> if (metroWhite) original else current?.dress(original, sizePx, activity.component.packageName) ?: original }
                 val shown = if (glass && !metroWhite) glassOf(icon) else icon
                 shown.also { if (item.isWork) drawWorkBadge(it) else if (item.isPrivate) drawPrivateBadge(it) }
             }.getOrNull()?.also { if (pack == null && !glass && !metroWhite && picks[item.id] == null) writeDisk(file, it) }
