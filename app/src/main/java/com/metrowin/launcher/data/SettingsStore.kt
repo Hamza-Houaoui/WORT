@@ -895,7 +895,13 @@ class SettingsStore(context: Context) {
 }
 
 /** App drawer grid and icon settings, stored separately so LauncherSettings stays under the JVM 255-parameter ceiling. */
-data class AppGridConfig(val enabled: Boolean = false, val columns: Int = 4, val rows: Int = 5, val metroIcons: Boolean = true)
+data class AppGridConfig(
+    val enabled: Boolean = false,
+    val columns: Int = 4,
+    val rows: Int = 5,
+    val metroIcons: Boolean = true,
+    val colors: Map<String, Int> = emptyMap(),
+)
 
 object AppGridPrefs {
     private val _state = kotlinx.coroutines.flow.MutableStateFlow(AppGridConfig())
@@ -912,22 +918,30 @@ object AppGridPrefs {
 
     fun read(context: Context): AppGridConfig {
         val p = Prefs.main(context)
+        val colors = runCatching {
+            val raw = p.getString("app_grid_colors", null) ?: return@runCatching emptyMap<String, Int>()
+            val obj = org.json.JSONObject(raw)
+            buildMap { obj.keys().forEach { k -> put(k, obj.optInt(k, 0)) } }.filterValues { it != 0 }
+        }.getOrDefault(emptyMap())
         return AppGridConfig(
             enabled = p.getBoolean("app_grid", false),
             columns = p.getInt("app_grid_cols", 4).coerceIn(3, 6),
             rows = p.getInt("app_grid_rows", 5).coerceIn(4, 8),
             metroIcons = p.getBoolean("metro_white_icons", true),
+            colors = colors,
         )
     }
 
     fun update(context: Context, transform: (AppGridConfig) -> AppGridConfig) {
         val current = if (loaded) _state.value else read(context)
         val next = transform(current).let { it.copy(columns = it.columns.coerceIn(3, 6), rows = it.rows.coerceIn(4, 8)) }
+        val json = org.json.JSONObject().apply { next.colors.forEach { (k, v) -> if (v != 0) put(k, v) } }.toString()
         Prefs.main(context).edit()
             .putBoolean("app_grid", next.enabled)
             .putInt("app_grid_cols", next.columns)
             .putInt("app_grid_rows", next.rows)
             .putBoolean("metro_white_icons", next.metroIcons)
+            .putString("app_grid_colors", json)
             .apply()
         loaded = true
         _state.value = next

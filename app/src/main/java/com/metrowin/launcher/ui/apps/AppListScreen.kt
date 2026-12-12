@@ -393,6 +393,7 @@ fun AppListScreen(
     grid: Boolean = false,
     gridColumns: Int = 4,
     gridRows: Int = 5,
+    appColors: Map<String, Int> = emptyMap(),
     /** A touch on a contact found by digits (the smart dial) calls its number. */
     onDial: (String) -> Unit = {},
     /** What the Today card (the model decides whether it shows) tells, and what a touch on one of its lines does. */
@@ -638,7 +639,7 @@ fun AppListScreen(
                     picked = picked != null && row.item.id in picked,
                 )
                 is ListRow.AppGrid -> AppGridRow(
-                    row.items, cols, gridRowHeight, onLaunch, onLongPress, picked,
+                    row.items, cols, gridRowHeight, onLaunch, onLongPress, picked, appColors,
                 )
                 is ListRow.Section -> SectionRow(row.title, if (row.title == R.string.search_section_recent) onClearRecents else null)
                 is ListRow.Contact -> ResultRow(
@@ -759,7 +760,7 @@ fun AppListScreen(
                 color = LocalMetroColors.current.subtle,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
-            AppGridRow(topFrequent, topFrequent.size.coerceAtLeast(1), 76.dp, onLaunch, onLongPress, picked)
+            AppGridRow(topFrequent, topFrequent.size.coerceAtLeast(1), 76.dp, onLaunch, onLongPress, picked, appColors)
         }
     }
     }
@@ -774,6 +775,7 @@ private fun AppGridRow(
     onLaunch: (AppItem) -> Unit,
     onLongPress: (item: AppItem, top: Float, height: Float) -> Unit,
     picked: Set<String>?,
+    appColors: Map<String, Int> = emptyMap(),
 ) {
     val style = LocalStyle.current
     val gap = style.tileGap
@@ -793,6 +795,7 @@ private fun AppGridRow(
             var top by remember { mutableFloatStateOf(0f) }
             var height by remember { mutableFloatStateOf(0f) }
             val selected = picked != null && entry.item.id in picked
+            val tileColor = appColors[entry.item.id]?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) } ?: accent
             Box(
                 Modifier
                     .weight(1f)
@@ -807,7 +810,7 @@ private fun AppGridRow(
                         onLongClick = { onLongPress(entry.item, top, height) },
                     )
                     .clip(style.tileShape)
-                    .background(accent)
+                    .background(tileColor)
                     .then(if (selected) Modifier.border(2.dp, ink, style.tileShape) else Modifier),
             ) {
                 Box(Modifier.align(Alignment.Center).padding(bottom = 12.dp)) {
@@ -917,8 +920,7 @@ private fun SearchRow(
             .fillMaxWidth()
             .padding(horizontal = pageSide(12.dp), vertical = 4.dp)
             .height(52.dp)
-            .panel(LocalStyle.current.innerShape)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The search button of Windows Phone: a round lens in a ring. Touched, it puts the cursor in the box, or searches what is typed.

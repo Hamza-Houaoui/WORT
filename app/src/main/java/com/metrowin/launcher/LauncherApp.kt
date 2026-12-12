@@ -1473,8 +1473,9 @@ fun LauncherApp(vm: LauncherViewModel) {
             openWeather = { weatherOpen = true }, speak = { InfoSpeech.speak(appContext, it) },
         )
     }
-    val metroIcons = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.metroIcons
-    LaunchedEffect(metroIcons) { vm.icons.useMetroWhite(metroIcons) }
+    val appGridCfg = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value
+    var appColorFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(appGridCfg.metroIcons) { vm.icons.useMetroWhite(appGridCfg.metroIcons) }
     CompositionLocalProvider(
         LocalTimers provides timerStates,
         LocalInfoActions provides infoActions,
@@ -1664,9 +1665,10 @@ fun LauncherApp(vm: LauncherViewModel) {
                             engine = settings.searchEngine,
                             onSearchSubmit = vm::rememberSearch,
                             compact = settings.compactList,
-                            grid = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.enabled,
-                            gridColumns = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.columns,
-                            gridRows = com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle().value.rows,
+                            grid = appGridCfg.enabled,
+                            gridColumns = appGridCfg.columns,
+                            gridRows = appGridCfg.rows,
+                            appColors = appGridCfg.colors,
                             onDial = { number -> vm.dial(number, settings.voiceCallDirect && LivePermissions.isGranted(appContext, PhoneCalls.permission)) },
                             today = todayInfo,
                             onToday = { action ->
@@ -1726,6 +1728,10 @@ fun LauncherApp(vm: LauncherViewModel) {
                             }
                         } else {
                             null
+                        },
+                        onChangeColor = {
+                            menu = null
+                            appColorFor = state.item.id
                         },
                         onInfo = if (state.item.packageName != null) {
                             {
@@ -1813,6 +1819,19 @@ fun LauncherApp(vm: LauncherViewModel) {
                             null
                         },
                         onDismiss = { menu = null },
+                    )
+                }
+
+                appColorFor?.let { id ->
+                    TileColorSheet(
+                        current = appGridCfg.colors[id] ?: 0,
+                        onPick = { argb ->
+                            com.metrowin.launcher.data.AppGridPrefs.update(appContext) { cfg ->
+                                cfg.copy(colors = if (argb == 0) cfg.colors - id else cfg.colors + (id to argb))
+                            }
+                            appColorFor = null
+                        },
+                        onDismiss = { appColorFor = null },
                     )
                 }
 

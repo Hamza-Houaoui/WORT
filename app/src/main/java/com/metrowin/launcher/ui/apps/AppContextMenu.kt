@@ -78,6 +78,8 @@ fun AppContextMenu(
     onResetName: (() -> Unit)? = null,
     /** Null when the app has no icon to change (no icon pack is installed, or the entry is not an app). */
     onChangeIcon: (() -> Unit)? = null,
+    /** Null when the app has no custom tile color option. */
+    onChangeColor: (() -> Unit)? = null,
     /** Null when the app has no "app info" screen (the launcher's own pages). */
     onInfo: (() -> Unit)? = null,
     /** Null when the app cannot be locked; otherwise whether it asks for the screen lock now. */
@@ -101,7 +103,7 @@ fun AppContextMenu(
 ) {
     val entries = MenuEntries(
         pinned, onPinToggle, onUninstall, onHide, onAddToFolder, shortcuts, onShortcut, onRename, onResetName, onInfo, locked, onToggleLock, onPinShortcut,
-        onStore, onShare, onAddToList, onSelect, onChangeIcon, onSimilar,
+        onStore, onShare, onAddToList, onSelect, onChangeIcon, onChangeColor, onSimilar,
     )
     val currentDismiss by rememberUpdatedState(onDismiss)
     // A short tick as the menu opens, if the settings ask for touch feedback.
@@ -160,6 +162,7 @@ private class MenuEntries(
     val onAddToList: (() -> Unit)?,
     val onSelect: (() -> Unit)?,
     val onChangeIcon: (() -> Unit)?,
+    val onChangeColor: (() -> Unit)?,
     val onSimilar: (() -> Unit)?,
 )
 
@@ -191,6 +194,7 @@ private fun Menu(item: AppItem, e: MenuEntries, modifier: Modifier) {
         if (e.onRename != null) MenuItem(stringResource(R.string.menu_rename), e.onRename, Modifier.testTag("menu:rename"))
         if (e.onResetName != null) MenuItem(stringResource(R.string.menu_reset_name), e.onResetName, Modifier.testTag("menu:resetname"))
         if (e.onChangeIcon != null) MenuItem(stringResource(R.string.menu_icon), e.onChangeIcon, Modifier.testTag("menu:icon"))
+        if (e.onChangeColor != null) MenuItem(stringResource(R.string.tile_color_title), e.onChangeColor, Modifier.testTag("menu:color"))
         if (e.locked != null) {
             MenuItem(stringResource(if (e.locked) R.string.menu_unlock else R.string.menu_lock), e.onToggleLock, Modifier.testTag("menu:lock"))
         }
