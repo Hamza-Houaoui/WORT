@@ -16,8 +16,6 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <!-- The file manager: it shows and changes every file of the phone, which is the whole of its job. Android 11 and later ask the user for it in a screen of the settings. -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
@@ -57,12 +55,6 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- The screen of a call keeps the proximity lock that turns the screen off against the ear; without it that screen fails to open and Android uses another one. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Text messages: read and send them in the messages app of the launcher, and receive them once it is the messaging app of the phone. -->
-    <uses-permission android:name="android.permission.READ_SMS" />
-    <uses-permission android:name="android.permission.SEND_SMS" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.RECEIVE_MMS" />
-    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
     <!-- The short vibration of a tap, when the launcher's setting for it is on. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Timer and reminders: the notification when they come due, the alarm that wakes it, and setting the alarms again after a reboot. -->
@@ -115,8 +107,6 @@
 
     <!-- "uninstall" in the app list context menu. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <!-- Updating from GitHub: the new APK is handed to the installer of Android, which asks the user to confirm. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- The check for a new release runs only with a connection: Android wants this permission for a job with that condition. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
