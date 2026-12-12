@@ -350,7 +350,7 @@ private fun VideoCamIcon(color: Color, size: Dp) {
 }
 
 @Composable
-private fun WhatsAppIcon(color: Color, size: Dp) {
+internal fun WhatsAppIcon(color: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height

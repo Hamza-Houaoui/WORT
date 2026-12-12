@@ -388,6 +388,14 @@ private fun KeypadPage(
                             )
                         }
                     }
+                    Box(
+                        Modifier.size(60.dp).testTag("dialer:whatsapp")
+                            .metroPress(onClick = { startWhatsApp(context, number) }, enabled = ready)
+                            .background(Color(0xFF25D366).copy(alpha = dim)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WhatsAppIcon(Color.White, 26.dp)
+                    }
                 }
             }
         }
