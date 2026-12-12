@@ -749,13 +749,7 @@ private fun HistoryRow(
             notes[PhoneCalls.clean(item.number)]?.let { MetroText(it, size = 13.sp, weight = FontWeight.Normal, color = accent, maxLines = 1) }
         }
         if (!selecting && item.number.isNotBlank()) {
-            val context = LocalContext.current
-            Box(
-                Modifier.size(44.dp).testTag("dialer:video:${item.date}").metroPress(onClick = { startMeetVideoCall(context, item.number) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.metrowin.launcher.ui.components.GlyphIcon(Glyph.Video, 22.dp, color = accent)
-            }
+            CallQuickIcons(item.number, "dialer", item.date)
         }
     }
 }

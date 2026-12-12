@@ -213,13 +213,7 @@ private fun CallTile(group: CallGroup, modifier: Modifier, onClick: () -> Unit, 
             MetroText(group.count.toString(), size = 14.sp, weight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(end = 6.dp).background(tint).padding(horizontal = 7.dp, vertical = 2.dp))
         }
         if (item.number.isNotBlank()) {
-            val context = LocalContext.current
-            Box(
-                Modifier.padding(end = 4.dp).size(44.dp).testTag("calls:video:${item.date}").metroPress(onClick = { startMeetVideoCall(context, item.number) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.metrowin.launcher.ui.components.GlyphIcon(Glyph.Video, 22.dp, color = LocalAccent.current)
-            }
+            CallQuickIcons(item.number, "calls", item.date, Modifier.padding(end = 4.dp))
         }
     }
 }

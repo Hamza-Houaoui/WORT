@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,15 +24,19 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -39,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.metrowin.launcher.data.LivePermissions
 import com.metrowin.launcher.model.Glyph
+import com.metrowin.launcher.ui.anim.metroPress
 import com.metrowin.launcher.ui.components.GlyphIcon
 import com.metrowin.launcher.ui.components.MetroText
 import com.metrowin.launcher.ui.pages.PageNote
@@ -243,5 +249,157 @@ internal fun startMeetVideoCall(context: android.content.Context, number: String
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
+    }
+}
+
+/** Opens a WhatsApp chat for [number] (tries WhatsApp, then Business, then default browser handler). */
+internal fun startWhatsApp(context: Context, number: String) {
+    val digits = number.filter { it.isDigit() }
+    if (digits.isBlank()) return
+    val uri = Uri.parse("https://api.whatsapp.com/send?phone=$digits")
+    val launched = listOf("com.whatsapp", "com.whatsapp.w4b").any { pkg ->
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    .setPackage(pkg)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+    }
+    if (!launched) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
+/** Opens a Telegram chat for [number] (tries Telegram app, then default handler). */
+internal fun startTelegram(context: Context, number: String) {
+    val digits = number.filter { it.isDigit() }
+    if (digits.isBlank()) return
+    val uri = Uri.parse("https://t.me/+$digits")
+    val launched = runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .setPackage("org.telegram.messenger")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+    if (!launched) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
+/** Quick action icons for a call history row: Google Meet video camera, WhatsApp, and Telegram. */
+@Composable
+internal fun CallQuickIcons(number: String, tagPrefix: String, key: Long, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val accent = LocalAccent.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(36.dp).testTag("$tagPrefix:video:$key").metroPress(onClick = { startMeetVideoCall(context, number) }),
+            contentAlignment = Alignment.Center,
+        ) {
+            VideoCamIcon(accent, 20.dp)
+        }
+        Box(
+            Modifier.size(36.dp).testTag("$tagPrefix:whatsapp:$key").metroPress(onClick = { startWhatsApp(context, number) }),
+            contentAlignment = Alignment.Center,
+        ) {
+            WhatsAppIcon(accent, 20.dp)
+        }
+        Box(
+            Modifier.size(36.dp).testTag("$tagPrefix:telegram:$key").metroPress(onClick = { startTelegram(context, number) }),
+            contentAlignment = Alignment.Center,
+        ) {
+            TelegramIcon(accent, 20.dp)
+        }
+    }
+}
+
+@Composable
+private fun VideoCamIcon(color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.08f, h * 0.24f),
+            size = Size(w * 0.56f, h * 0.52f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            style = stroke,
+        )
+        val lens = Path().apply {
+            moveTo(w * 0.64f, h * 0.41f)
+            lineTo(w * 0.92f, h * 0.25f)
+            lineTo(w * 0.92f, h * 0.75f)
+            lineTo(w * 0.64f, h * 0.59f)
+            close()
+        }
+        drawPath(lens, color, style = stroke)
+    }
+}
+
+@Composable
+private fun WhatsAppIcon(color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val pad = w * 0.12f
+        val d = w - pad * 2f
+        drawArc(
+            color = color,
+            startAngle = 152f,
+            sweepAngle = 296f,
+            useCenter = false,
+            topLeft = Offset(pad, pad),
+            size = Size(d, d),
+            style = stroke,
+        )
+        val tail = Path().apply {
+            moveTo(w * 0.16f, h * 0.67f)
+            lineTo(w * 0.10f, h * 0.90f)
+            lineTo(w * 0.34f, h * 0.83f)
+        }
+        drawPath(tail, color, style = stroke)
+        val handset = Path().apply {
+            moveTo(w * 0.35f, h * 0.35f)
+            quadraticTo(w * 0.38f, h * 0.62f, w * 0.65f, h * 0.65f)
+        }
+        drawPath(handset, color, style = stroke)
+    }
+}
+
+@Composable
+private fun TelegramIcon(color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val plane = Path().apply {
+            moveTo(w * 0.90f, h * 0.16f)
+            lineTo(w * 0.08f, h * 0.48f)
+            lineTo(w * 0.38f, h * 0.59f)
+            lineTo(w * 0.76f, h * 0.84f)
+            close()
+        }
+        drawPath(plane, color, style = stroke)
+        drawLine(color, Offset(w * 0.90f, h * 0.16f), Offset(w * 0.38f, h * 0.59f), stroke.width, StrokeCap.Round)
+        val fold = Path().apply {
+            moveTo(w * 0.38f, h * 0.59f)
+            lineTo(w * 0.44f, h * 0.83f)
+            lineTo(w * 0.56f, h * 0.71f)
+        }
+        drawPath(fold, color, style = stroke)
     }
 }
