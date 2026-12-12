@@ -1719,7 +1719,7 @@ fun LauncherApp(vm: LauncherViewModel) {
                         } else {
                             null
                         },
-                        onChangeIcon = if (installedIconPacks.isNotEmpty() && state.item.launch is Launch.Activity && state.item.glyph == null && !state.item.pinOnly) {
+                        onChangeIcon = if (state.item.launch is Launch.Activity && state.item.glyph == null && !state.item.pinOnly) {
                             {
                                 menu = null
                                 naming.iconPickFor = listOf(state.item.id)

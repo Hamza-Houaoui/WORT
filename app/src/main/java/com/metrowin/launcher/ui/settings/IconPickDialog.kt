@@ -1,5 +1,9 @@
 package com.metrowin.launcher.ui.settings
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,10 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,6 +54,10 @@ import com.metrowin.launcher.ui.components.MetroType
 import com.metrowin.launcher.ui.components.Spacing
 import com.metrowin.launcher.ui.theme.LocalAccent
 import com.metrowin.launcher.ui.theme.LocalMetroColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Chooses the icon of the apps [ids] (one app: any icon of a pack; several: the pack, or back to the default). First the pack, then, for one
@@ -64,9 +74,29 @@ fun IconPickDialog(
     onClose: () -> Unit,
 ) {
     var pack by remember { mutableStateOf<IconPackInfo?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     fun choose(pick: IconPick?) {
         onChange { it.copy(iconPicks = IconPicks.with(it.iconPicks, ids, pick)) }
         onClose()
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null || ids.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return@runCatching null
+                    val maxSide = 256
+                    val scale = minOf(1f, maxSide.toFloat() / maxOf(raw.width, raw.height).coerceAtLeast(1))
+                    val bmp = if (scale < 1f) Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true) else raw
+                    val dir = File(context.filesDir, "custom_icons").apply { mkdirs() }
+                    val dest = File(dir, "${ids.first().hashCode()}_${System.currentTimeMillis()}.png")
+                    dest.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    dest.absolutePath
+                }.getOrNull()
+            }
+            if (saved != null) choose(IconPick("file", saved))
+        }
     }
     DialogFrame(onCancel = onClose, title = stringResource(R.string.iconpick_title)) {
         val chosen = pack
@@ -74,6 +104,7 @@ fun IconPickDialog(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 PickRow(stringResource(R.string.iconpick_reset_default), "iconpick:default") { choose(null) }
                 PickRow(stringResource(R.string.iconpick_own), "iconpick:own") { choose(IconPick("")) }
+                PickRow("From photo gallery", "iconpick:gallery") { gallery.launch("image/*") }
                 packs.forEachIndexed { index, info ->
                     PickRow(info.label, "iconpick:pack:$index") { if (ids.size == 1) pack = info else choose(IconPick(info.packageName)) }
                 }

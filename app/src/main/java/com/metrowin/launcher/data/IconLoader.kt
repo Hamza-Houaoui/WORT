@@ -165,11 +165,25 @@ class IconLoader(context: Context) {
         val bitmap = withContext(Dispatchers.IO) {
             readDisk(file) ?: runCatching {
                 val pick = IconPick.parse(picks[item.id])
-                val current = IconPicks.packFor(pick, pack, others)
-                val own = (pick?.drawable?.let { current?.drawable(it) } ?: current?.iconFor(activity.component))?.let { render(it, sizePx) }
-                val icon = own ?: render(iconOf(activity), sizePx).let { original -> if (metroWhite) original else current?.dress(original, sizePx, activity.component.packageName) ?: original }
-                val shown = if (glass && !metroWhite) glassOf(icon) else icon
-                shown.also { if (item.isWork) drawWorkBadge(it) else if (item.isPrivate) drawPrivateBadge(it) }
+                val custom = if (pick?.pack == "file" && pick.drawable != null) {
+                    BitmapFactory.decodeFile(pick.drawable)?.let { src ->
+                        val side = minOf(src.width, src.height)
+                        val x = (src.width - side) / 2
+                        val y = (src.height - side) / 2
+                        val out = createBitmap(sizePx, sizePx)
+                        Canvas(out).drawBitmap(src, android.graphics.Rect(x, y, x + side, y + side), android.graphics.Rect(0, 0, sizePx, sizePx), Paint(Paint.FILTER_BITMAP_FLAG))
+                        out
+                    }
+                } else null
+                if (custom != null) {
+                    custom.also { if (item.isWork) drawWorkBadge(it) else if (item.isPrivate) drawPrivateBadge(it) }
+                } else {
+                    val current = IconPicks.packFor(pick, pack, others)
+                    val own = (pick?.drawable?.let { current?.drawable(it) } ?: current?.iconFor(activity.component))?.let { render(it, sizePx) }
+                    val icon = own ?: render(iconOf(activity), sizePx).let { original -> if (metroWhite) original else current?.dress(original, sizePx, activity.component.packageName) ?: original }
+                    val shown = if (glass && !metroWhite) glassOf(icon) else icon
+                    shown.also { if (item.isWork) drawWorkBadge(it) else if (item.isPrivate) drawPrivateBadge(it) }
+                }
             }.getOrNull()?.also { if (pack == null && !glass && !metroWhite && picks[item.id] == null) writeDisk(file, it) }
         }
         if (bitmap != null) cache.put(key, bitmap)

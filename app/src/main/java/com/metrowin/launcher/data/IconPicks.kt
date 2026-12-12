@@ -28,10 +28,10 @@ object IconPicks {
 
     /** [picks] without those that name a pack that is not installed any more: the app falls back to the default pack. */
     fun withoutMissing(picks: Map<String, String>, installed: Set<String>): Map<String, String> =
-        picks.filterValues { value -> IconPick.parse(value)?.pack.let { it != null && (it.isEmpty() || it in installed) } }
+        picks.filterValues { value -> IconPick.parse(value)?.pack.let { it != null && (it.isEmpty() || it == "file" || it in installed) } }
 
-    /** The packs the choices name (not the empty one), so they are opened. */
-    fun packsOf(picks: Map<String, String>): Set<String> = picks.values.mapNotNull { IconPick.parse(it)?.pack?.takeIf(String::isNotEmpty) }.toSet()
+    /** The packs the choices name (not the empty one or local gallery files), so they are opened. */
+    fun packsOf(picks: Map<String, String>): Set<String> = picks.values.mapNotNull { IconPick.parse(it)?.pack?.takeIf { p -> p.isNotEmpty() && p != "file" } }.toSet()
 
     /**
      * The pack that dresses an app: [default] without a choice; none for the icon of the app itself (pack ""); the chosen one from [opened],
