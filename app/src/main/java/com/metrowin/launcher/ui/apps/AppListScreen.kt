@@ -926,16 +926,15 @@ private fun SearchRow(
         // The search button of Windows Phone: a round lens in a ring. Touched, it puts the cursor in the box, or searches what is typed.
         val searchLabel = stringResource(R.string.search_apps)
         Box(
-            Modifier.size(38.dp).border(2.dp, colors.subtle, CircleShape).clip(CircleShape)
+            Modifier.size(38.dp).border(2.dp, colors.foreground, CircleShape).clip(CircleShape)
                 .metroPress(onClick = {
                     if (query.isEmpty()) { requester.requestFocus(); keyboard?.show() } else { onSubmit(query); focus.clearFocus() }
                 })
                 .semantics { contentDescription = searchLabel }.testTag("search:button"),
             contentAlignment = Alignment.Center,
-        ) { GlyphIcon(Glyph.Search, 20.dp, color = colors.subtle) }
+        ) { GlyphIcon(Glyph.Search, 20.dp, color = colors.foreground) }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) MetroText(stringResource(R.string.search_apps), size = 20.sp, color = colors.subtle)
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -972,10 +971,10 @@ private fun SearchRow(
                     Canvas(Modifier.size(22.dp)) {
                         val u = size.width / 8f
                         val line = 1.4.dp.toPx()
-                        drawRect(colors.subtle, Offset(0f, 0f), androidx.compose.ui.geometry.Size(4.4f * u, 4.4f * u), style = Stroke(line))
-                        drawLine(colors.subtle, Offset(0.9f * u, 2.3f * u), Offset(1.9f * u, 3.3f * u), line)
-                        drawLine(colors.subtle, Offset(1.9f * u, 3.3f * u), Offset(3.6f * u, 1.2f * u), line)
-                        drawRect(colors.subtle, Offset(4.6f * u, 4.6f * u), androidx.compose.ui.geometry.Size(3.4f * u, 3.4f * u), style = Stroke(line))
+                        drawRect(colors.foreground, Offset(0f, 0f), androidx.compose.ui.geometry.Size(4.4f * u, 4.4f * u), style = Stroke(line))
+                        drawLine(colors.foreground, Offset(0.9f * u, 2.3f * u), Offset(1.9f * u, 3.3f * u), line)
+                        drawLine(colors.foreground, Offset(1.9f * u, 3.3f * u), Offset(3.6f * u, 1.2f * u), line)
+                        drawRect(colors.foreground, Offset(4.6f * u, 4.6f * u), androidx.compose.ui.geometry.Size(3.4f * u, 3.4f * u), style = Stroke(line))
                     }
                 }
             }
@@ -984,7 +983,7 @@ private fun SearchRow(
                     Modifier.size(48.dp).metroPress(onClick = onVoice).testTag("search:voice"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    GlyphIcon(Glyph.Mic, 24.dp, color = colors.subtle)
+                    GlyphIcon(Glyph.Mic, 24.dp, color = colors.foreground)
                 }
             }
         }
