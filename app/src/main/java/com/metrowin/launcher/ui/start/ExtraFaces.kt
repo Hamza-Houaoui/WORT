@@ -268,6 +268,9 @@ internal fun MusicControls(playing: Boolean, modifier: Modifier = Modifier, pack
         am.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
         am.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
     }
+    var shownPlaying by remember(playing, packageName) {
+        mutableStateOf(controller()?.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING || playing)
+    }
     Row(
         modifier.padding(end = 6.dp, bottom = 6.dp).testTag("music:controls"),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -277,10 +280,16 @@ internal fun MusicControls(playing: Boolean, modifier: Modifier = Modifier, pack
             val c = controller()
             if (c != null) c.transportControls.skipToPrevious() else sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         }
-        TransportButton(if (playing) Transport.Pause else Transport.Play, "music:toggle", label = stringResource(if (playing) R.string.np_pause else R.string.np_play), box = 44.dp, ring = true) {
+        TransportButton(if (shownPlaying) Transport.Pause else Transport.Play, "music:toggle", label = stringResource(if (shownPlaying) R.string.np_pause else R.string.np_play), box = 44.dp, ring = true) {
             val c = controller()
-            if (c != null) { if (playing) c.transportControls.pause() else c.transportControls.play() }
-            else sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            if (c != null) {
+                val livePlaying = c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                if (livePlaying) c.transportControls.pause() else c.transportControls.play()
+                shownPlaying = !livePlaying
+            } else {
+                sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                shownPlaying = !shownPlaying
+            }
         }
         TransportButton(Transport.Next, "music:next", label = stringResource(R.string.np_next), box = 36.dp, ring = true) {
             val c = controller()
