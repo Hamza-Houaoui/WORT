@@ -73,6 +73,7 @@ data class StatusReading(
     val ringer: Ringer = Ringer.Normal,
     val dnd: Boolean = false,
     val saver: Boolean = false,
+    val mobileData: Boolean = false,
 )
 
 /**
@@ -163,6 +164,7 @@ object StatusIcons {
         }.getOrDefault(Ringer.Normal)
         return StatusReading(
             wifi = wifi,
+            mobileData = wifi == null && activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true,
             bluetooth = runCatching { Settings.Global.getInt(resolver, "bluetooth_on", 0) == 1 }.getOrDefault(false),
             airplane = runCatching { Settings.Global.getInt(resolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 }.getOrDefault(false),
             hotspot = hotspot,

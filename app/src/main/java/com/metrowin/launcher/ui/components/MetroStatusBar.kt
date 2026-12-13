@@ -207,6 +207,35 @@ fun MetroStatusBar(
             }
         }
     }
+    val sensors by produceState(false to false) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val camMgr = runCatching { context.getSystemService(android.hardware.camera2.CameraManager::class.java) }.getOrNull()
+            val audioMgr = runCatching { context.getSystemService(android.media.AudioManager::class.java) }.getOrNull()
+            val unavailableCams = java.util.Collections.synchronizedSet(HashSet<String>())
+            var micOn = runCatching { audioMgr?.activeRecordingConfigurations?.isNotEmpty() == true }.getOrDefault(false)
+            fun emit() { value = unavailableCams.isNotEmpty() to micOn }
+            val camCb = object : android.hardware.camera2.CameraManager.AvailabilityCallback() {
+                override fun onCameraUnavailable(cameraId: String) { unavailableCams.add(cameraId); emit() }
+                override fun onCameraAvailable(cameraId: String) { unavailableCams.remove(cameraId); emit() }
+            }
+            val micCb = object : android.media.AudioManager.AudioRecordingCallback() {
+                override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>?) {
+                    micOn = !configs.isNullOrEmpty()
+                    emit()
+                }
+            }
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            runCatching { camMgr?.registerAvailabilityCallback(camCb, handler) }
+            runCatching { audioMgr?.registerAudioRecordingCallback(micCb, handler) }
+            emit()
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                runCatching { camMgr?.unregisterAvailabilityCallback(camCb) }
+                runCatching { audioMgr?.unregisterAudioRecordingCallback(micCb) }
+            }
+        }
+    }
     val notifications by NotificationHub.entries.collectAsState()
     val is24 = DateFormat.is24HourFormat(context)
     fun on(item: StatusItem) = item.id !in hidden
@@ -222,6 +251,8 @@ fun MetroStatusBar(
         }
     }
     val togglesPart: @Composable () -> Unit = {
+        if (sensors.first) Box(Modifier.size(6.dp).background(Color(0xFF22C55E), CircleShape).testTag("statusbar:cam"))
+        if (sensors.second) Box(Modifier.size(6.dp).background(Color(0xFFF97316), CircleShape).testTag("statusbar:mic"))
         if (on(StatusItem.Airplane) && reading.airplane) Said(R.string.a11y_sb_airplane) { GlyphIcon(Glyph.Airplane, 13.dp, color = color) }
         if (on(StatusItem.Hotspot) && reading.hotspot) Said(R.string.a11y_sb_hotspot) { GlyphIcon(Glyph.Hotspot, 13.dp, color = color) }
         if (on(StatusItem.Vpn) && reading.vpn) Said(R.string.a11y_sb_vpn) { GlyphIcon(Glyph.Vpn, 12.dp, color = color) }
@@ -256,7 +287,7 @@ fun MetroStatusBar(
                 }
             }
         }
-        if (on(StatusItem.Network) && !reading.airplane && sims.level >= 0) {
+        if (on(StatusItem.Network) && !reading.airplane && reading.mobileData && sims.level >= 0) {
             val other = second?.label
             if (other == null) sims.label?.let {
                 MetroText(it, size = MetroType.Caption, color = color, maxLines = 1, modifier = Modifier.testTag("statusbar:network"))
