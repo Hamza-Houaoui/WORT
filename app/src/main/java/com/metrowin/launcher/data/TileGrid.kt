@@ -216,6 +216,20 @@ object TileGrid {
                         if (blockCol + 1 < blocksPerRow && isFree(col, row, size.cols, size.rows)) {
                             return Placement(col, row, size.cols, size.rows)
                         }
+                    TileSize.Slim ->
+                        if (blockCol + 1 < blocksPerRow) {
+                            for (dy in 0 until BLOCK) {
+                                if (isFree(col, row + dy, size.cols, 1)) return Placement(col, row + dy, size.cols, 1)
+                            }
+                        }
+                    TileSize.Short ->
+                        for (dy in 0 until BLOCK) {
+                            if (isFree(col, row + dy, BLOCK, 1)) return Placement(col, row + dy, BLOCK, 1)
+                        }
+                    TileSize.Tall ->
+                        for (dx in 0 until BLOCK) {
+                            if (isFree(col + dx, row, 1, BLOCK)) return Placement(col + dx, row, 1, BLOCK)
+                        }
                     TileSize.Medium ->
                         if (isFree(col, row, BLOCK, BLOCK)) return Placement(col, row, BLOCK, BLOCK)
                     TileSize.Small ->

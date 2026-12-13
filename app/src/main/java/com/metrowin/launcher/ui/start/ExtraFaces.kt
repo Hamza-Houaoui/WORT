@@ -262,12 +262,30 @@ internal fun MusicControls(playing: Boolean, modifier: Modifier = Modifier, pack
         packageName?.takeIf { it.isNotEmpty() }?.let { pkg -> active.firstOrNull { it.packageName == pkg } }
             ?: MediaSessions.best(active)
     }
-    Row(modifier.testTag("music:controls"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        TransportButton(Transport.Previous, "music:prev", label = stringResource(R.string.np_previous)) { controller()?.transportControls?.skipToPrevious() }
-        TransportButton(if (playing) Transport.Pause else Transport.Play, "music:toggle", label = stringResource(if (playing) R.string.np_pause else R.string.np_play)) {
-            controller()?.let { c -> if (playing) c.transportControls.pause() else c.transportControls.play() }
+    fun sendMediaKey(keyCode: Int) {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
+    }
+    Row(
+        modifier.padding(end = 6.dp, bottom = 6.dp).testTag("music:controls"),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TransportButton(Transport.Previous, "music:prev", label = stringResource(R.string.np_previous), box = 36.dp, ring = true) {
+            val c = controller()
+            if (c != null) c.transportControls.skipToPrevious() else sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         }
-        TransportButton(Transport.Next, "music:next", label = stringResource(R.string.np_next)) { controller()?.transportControls?.skipToNext() }
+        TransportButton(if (playing) Transport.Pause else Transport.Play, "music:toggle", label = stringResource(if (playing) R.string.np_pause else R.string.np_play), box = 44.dp, ring = true) {
+            val c = controller()
+            if (c != null) { if (playing) c.transportControls.pause() else c.transportControls.play() }
+            else sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+        TransportButton(Transport.Next, "music:next", label = stringResource(R.string.np_next), box = 36.dp, ring = true) {
+            val c = controller()
+            if (c != null) c.transportControls.skipToNext() else sendMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+        }
     }
 }
 

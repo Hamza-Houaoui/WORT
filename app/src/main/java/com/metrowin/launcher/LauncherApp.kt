@@ -1577,6 +1577,7 @@ fun LauncherApp(vm: LauncherViewModel) {
                             header = if ((settings.showClock || settings.assistantIcon) && page == StartPages.clockPage(settings.homePage, pages.size)) {
                                 {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                        if (settings.assistantIcon) AssistantIcon(onClick = { voiceRequest++ })
                                         Box(Modifier.weight(1f)) {
                                             if (settings.showClock) {
                                                 ClockHeader(
@@ -1587,7 +1588,6 @@ fun LauncherApp(vm: LauncherViewModel) {
                                                 )
                                             }
                                         }
-                                        if (settings.assistantIcon) AssistantIcon(onClick = { voiceRequest++ })
                                     }
                                 }
                             } else {

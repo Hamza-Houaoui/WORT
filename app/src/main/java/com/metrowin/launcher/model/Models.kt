@@ -9,7 +9,10 @@ import com.metrowin.launcher.R
 /** Tile sizes of the Windows Phone 8 Start screen, in units of the small tile. */
 enum class TileSize(val cols: Int, val rows: Int, val code: String) {
     Small(1, 1, "s"),
+    Short(2, 1, "h"),
+    Tall(1, 2, "v"),
     Medium(2, 2, "m"),
+    Slim(4, 1, "x"),
     Wide(4, 2, "w"),
 
     /** Four small tiles across and four down: the Large tile of Windows 10 Mobile. */

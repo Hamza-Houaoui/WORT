@@ -105,13 +105,16 @@ fun EditBar(
         if (onSelectMany != null) Named(if (named) stringResource(R.string.edit_label_select) else null) { SelectManyButton(onSelectMany) }
         if (onCompact != null) Named(if (named) stringResource(R.string.edit_label_compact) else null) { CompactButton(onCompact) }
         TileSize.entries.filter { it in sizes || it == size }.forEach { option ->
-            val name = when (option) {
-                TileSize.Small -> R.string.edit_label_small
-                TileSize.Medium -> R.string.edit_label_medium
-                TileSize.Wide -> R.string.edit_label_wide
-                TileSize.Large -> R.string.edit_label_large
+            val label = when (option) {
+                TileSize.Small -> stringResource(R.string.edit_label_small)
+                TileSize.Short -> "2×1"
+                TileSize.Tall -> "1×2"
+                TileSize.Medium -> stringResource(R.string.edit_label_medium)
+                TileSize.Slim -> "4×1"
+                TileSize.Wide -> stringResource(R.string.edit_label_wide)
+                TileSize.Large -> stringResource(R.string.edit_label_large)
             }
-            Named(if (named) stringResource(name) else null) { SizeButton(option, selected = option == size, onClick = { onSize(option) }) }
+            Named(if (named) label else null) { SizeButton(option, selected = option == size, onClick = { onSize(option) }) }
         }
         if (style != null) {
             val description = stringResource(
@@ -191,13 +194,16 @@ private fun RetroEditBar(
         AppBarItem(Mark.Check, stringResource(R.string.edit_done), onDone).icon(Mark.Check),
     )
     val sizeItems = TileSize.entries.filter { it in sizes || it == size }.map { option ->
-        val name = when (option) {
-            TileSize.Small -> R.string.edit_label_small
-            TileSize.Medium -> R.string.edit_label_medium
-            TileSize.Wide -> R.string.edit_label_wide
-            TileSize.Large -> R.string.edit_label_large
+        val label = when (option) {
+            TileSize.Small -> stringResource(R.string.edit_label_small)
+            TileSize.Short -> "2×1"
+            TileSize.Tall -> "1×2"
+            TileSize.Medium -> stringResource(R.string.edit_label_medium)
+            TileSize.Slim -> "4×1"
+            TileSize.Wide -> stringResource(R.string.edit_label_wide)
+            TileSize.Large -> stringResource(R.string.edit_label_large)
         }
-        AppBarItem("", stringResource(name)) { onSize(option) }.marked(option == size)
+        AppBarItem("", label) { onSize(option) }.marked(option == size)
     }
     val styleItem = style?.let {
         AppBarItem(
@@ -372,14 +378,15 @@ private fun CompactButton(onClick: () -> Unit) {
 @Composable
 private fun SizeButton(size: TileSize, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalMetroColors.current
-    val description = stringResource(
-        when (size) {
-            TileSize.Small -> R.string.edit_size_small
-            TileSize.Medium -> R.string.edit_size_medium
-            TileSize.Wide -> R.string.edit_size_wide
-            TileSize.Large -> R.string.edit_size_large
-        },
-    )
+    val description = when (size) {
+        TileSize.Small -> stringResource(R.string.edit_size_small)
+        TileSize.Short -> "2×1"
+        TileSize.Tall -> "1×2"
+        TileSize.Medium -> stringResource(R.string.edit_size_medium)
+        TileSize.Slim -> "4×1"
+        TileSize.Wide -> stringResource(R.string.edit_size_wide)
+        TileSize.Large -> stringResource(R.string.edit_size_large)
+    }
     Box(
         Modifier
             .size(48.dp)
@@ -395,7 +402,10 @@ private fun SizeButton(size: TileSize, selected: Boolean, onClick: () -> Unit) {
             val unit = this.size.width / 8f
             val (w, h) = when (size) {
                 TileSize.Small -> 2f to 2f
+                TileSize.Short -> 4f to 2f
+                TileSize.Tall -> 2f to 4f
                 TileSize.Medium -> 4f to 4f
+                TileSize.Slim -> 8f to 2f
                 TileSize.Wide -> 8f to 4f
                 TileSize.Large -> 8f to 8f
             }
