@@ -9,7 +9,14 @@ data class MessageLine(val sender: String, val text: String, val time: Long = 0L
 
 /** What a media app is playing, read from its media session. */
 @Immutable
-data class NowPlaying(val title: String, val artist: String, val art: ImageBitmap?, val playing: Boolean, val packageName: String = "")
+data class NowPlaying(
+    val title: String,
+    val artist: String,
+    val art: ImageBitmap?,
+    val playing: Boolean,
+    val packageName: String = "",
+    val token: android.media.session.MediaSession.Token? = null,
+)
 
 /**
  * Everything the live tiles need to know about one notification that is up now, read by the notification service. The

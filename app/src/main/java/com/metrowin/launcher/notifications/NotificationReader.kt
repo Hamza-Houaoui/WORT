@@ -149,7 +149,7 @@ class NotificationReader(private val context: Context) {
             art = (meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON))?.shrunk(ART_PX)?.asImageBitmap(),
             playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING,
-            title = title, text = text,
+            title = title, text = text, token = token,
         )
     }.getOrNull()
 
@@ -170,11 +170,19 @@ class NotificationReader(private val context: Context) {
          * The music as the tile says it: what the media session says, and where it says nothing the words of the notification
          * (many apps put the song and the artist there). Null when there is neither a name nor an artist to show.
          */
-        fun nowPlayingFrom(metaTitle: String?, metaArtist: String?, art: androidx.compose.ui.graphics.ImageBitmap?, playing: Boolean, title: String, text: String): NowPlaying? {
+        fun nowPlayingFrom(
+            metaTitle: String?,
+            metaArtist: String?,
+            art: androidx.compose.ui.graphics.ImageBitmap?,
+            playing: Boolean,
+            title: String,
+            text: String,
+            token: MediaSession.Token? = null,
+        ): NowPlaying? {
             val name = metaTitle?.takeIf { it.isNotBlank() } ?: title
             val artist = metaArtist?.takeIf { it.isNotBlank() } ?: text
             if (name.isBlank() && artist.isBlank()) return null
-            return NowPlaying(name, artist, art, playing)
+            return NowPlaying(name, artist, art, playing, token = token)
         }
 
         const val AVATAR_PX = 96
