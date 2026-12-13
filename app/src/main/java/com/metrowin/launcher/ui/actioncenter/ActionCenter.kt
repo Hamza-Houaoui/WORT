@@ -266,7 +266,15 @@ fun ActionCenter(
             picked = null
         }
     }
-    val expandIcons by rememberUpdatedState { if (!expanded) expanded = true }
+    val acContext = androidx.compose.ui.platform.LocalContext.current
+    val expandIcons by rememberUpdatedState {
+        if (!expanded) {
+            expanded = true
+        } else {
+            onClose()
+            openSystemQuickSettings(acContext)
+        }
+    }
     val pushUp = remember(panel, dead, expandPull) { pushUpConnection(panel, dead, expandPull) { expandIcons() } }
     var outerPull by remember { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalMessageLines provides messageLines) {
@@ -281,11 +289,11 @@ fun ActionCenter(
             .draggable(
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState { delta ->
-                    if (panel.progress >= 1f && delta > 0f && !expanded) {
+                    if (panel.progress >= 1f && delta > 0f) {
                         outerPull += delta
                         if (outerPull >= expandPull) {
                             outerPull = 0f
-                            expanded = true
+                            expandIcons()
                         }
                     } else {
                         outerPull = 0f
@@ -777,6 +785,23 @@ private fun ExpandChevron(expanded: Boolean, modifier: Modifier = Modifier, onCl
 }
 
 /** The bar at the bottom of the panel: tap it to put the panel away (dragging it is handled by the whole panel). */
+private fun openSystemQuickSettings(context: android.content.Context) {
+    if (com.metrowin.launcher.gestures.LockAccessibilityService.perform(com.metrowin.launcher.gestures.SystemAction.QuickSettings)) return
+    val reflected = runCatching {
+        val sb = context.getSystemService("statusbar") ?: return@runCatching false
+        Class.forName("android.app.StatusBarManager").getMethod("expandSettingsPanel").invoke(sb)
+        true
+    }.getOrDefault(false)
+    if (!reflected) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
 @Composable
 private fun PullUpHandle(onClose: () -> Unit) {
     val colors = LocalMetroColors.current
