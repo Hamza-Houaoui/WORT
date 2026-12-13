@@ -133,21 +133,27 @@ object StatusIcons {
     @Suppress("DEPRECATION")
     fun read(context: Context): StatusReading {
         val resolver = context.contentResolver
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val activeCaps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
         val wifi = runCatching {
             val manager = context.applicationContext.getSystemService(WifiManager::class.java)
-            val info = manager.connectionInfo
-            if (!manager.isWifiEnabled || info == null || info.networkId == -1 || info.rssi <= -127) null
-            else if (Build.VERSION.SDK_INT >= 30) manager.calculateSignalLevel(info.rssi).coerceIn(0, 4)
-            else WifiManager.calculateSignalLevel(info.rssi, 5)
+            if (!manager.isWifiEnabled) null
+            else if (activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                val rssi = if (Build.VERSION.SDK_INT >= 29 && activeCaps.signalStrength != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) {
+                    activeCaps.signalStrength
+                } else {
+                    manager.connectionInfo?.rssi ?: -50
+                }
+                if (rssi <= -127) 4
+                else if (Build.VERSION.SDK_INT >= 30) manager.calculateSignalLevel(rssi).coerceIn(1, 4)
+                else WifiManager.calculateSignalLevel(rssi, 5).coerceIn(1, 4)
+            } else null
         }.getOrNull()
         val hotspot = runCatching {
             val manager = context.applicationContext.getSystemService(WifiManager::class.java)
             manager.javaClass.getMethod("isWifiApEnabled").invoke(manager) as? Boolean ?: false
         }.getOrDefault(false)
-        val vpn = runCatching {
-            val cm = context.getSystemService(ConnectivityManager::class.java)
-            cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        }.getOrDefault(false)
+        val vpn = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         val ringer = runCatching {
             when (context.getSystemService(AudioManager::class.java).ringerMode) {
                 AudioManager.RINGER_MODE_SILENT -> Ringer.Silent
