@@ -270,6 +270,7 @@ enum class OrientationMode(val code: String, @param:StringRes val label: Int) {
 
 /** Every setting of the launcher. They are saved as one piece of JSON, see [SettingsCodec]. */
 @Immutable
+// FROZEN: LauncherSettings is at the JVM 255-parameter ceiling (copy$default). Add all new preferences to AppGridPrefs or a separate Prefs object.
 data class LauncherSettings(
     // --- start+theme
     val themeMode: ThemeMode = ThemeMode.Dark,
