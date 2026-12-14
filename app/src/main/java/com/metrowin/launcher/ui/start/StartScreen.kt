@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -1021,9 +1022,12 @@ private fun PositionedTile(
     }
     // An info tile that follows what it says (a low battery, rain, the night) takes the colour of that, unless the user gave it one.
     val infoTint = if (ownColor == 0 && cell is AppCell && cell.item.data is TileData.Info) InfoTileState.tint(cell.item.id) else null
+    val paletteIndex = com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState().value.paletteIndex
+    val paletteTint = if (ownColor == 0) com.metrowin.launcher.data.AppGridPrefs.paletteColor(paletteIndex, cell.key) else null
     val tileColor = when {
         ownColor != 0 -> Color(ownColor)
         infoTint != null -> Color(infoTint)
+        paletteTint != null -> Color(paletteTint)
         iconColor != null -> iconColor
         // A window onto the photo: nothing of its own (the photo brings its own light shade).
         transparent -> if (inside) Color.Transparent else Color.Black.copy(alpha = 0.12f)

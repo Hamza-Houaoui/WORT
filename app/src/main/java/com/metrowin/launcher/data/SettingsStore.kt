@@ -901,9 +901,34 @@ data class AppGridConfig(
     val rows: Int = 5,
     val metroIcons: Boolean = true,
     val colors: Map<String, Int> = emptyMap(),
+    val paletteIndex: Int = -1,
 )
 
 object AppGridPrefs {
+    val palettes: List<List<Int>> = listOf(
+        listOf(0xFF807A67.toInt(), 0xFFFFA84F.toInt(), 0xFF4F9BFF.toInt(), 0xFFFFA84F.toInt(), 0xFFFFA84F.toInt()),
+        listOf(0xFF232B33.toInt(), 0xFF5B6066.toInt(), 0xFF6D8399.toInt(), 0xFF689ACC.toInt(), 0xFF4FA6FF.toInt()),
+        listOf(0xFF7AA5FF.toInt(), 0xFF698DDB.toInt(), 0xFF5673B3.toInt(), 0xFF42598A.toInt(), 0xFF2F3E61.toInt()),
+        listOf(0xFFFFB687.toInt(), 0xFFDB9D74.toInt(), 0xFFB3805F.toInt(), 0xFF8A6349.toInt(), 0xFF614633.toInt()),
+        listOf(0xFFB4FFA9.toInt(), 0xFF9BDB91.toInt(), 0xFF7EB376.toInt(), 0xFF618A5B.toInt(), 0xFF446140.toInt()),
+        listOf(0xFFFFEC80.toInt(), 0xFFDBCB6E.toInt(), 0xFFB3A559.toInt(), 0xFF8A7F45.toInt(), 0xFF615A30.toInt()),
+        listOf(0xFF7BA7C8.toInt(), 0xFF6488A3.toInt(), 0xFF4B667A.toInt(), 0xFF324452.toInt(), 0xFF95CBF5.toInt()),
+        listOf(0xFFA274C8.toInt(), 0xFF845FA3.toInt(), 0xFF63477A.toInt(), 0xFF422F52.toInt(), 0xFFC78EF5.toInt()),
+        listOf(0xFFC888B1.toInt(), 0xFFA36F90.toInt(), 0xFF7A536C.toInt(), 0xFF523748.toInt(), 0xFFF5A6D8.toInt()),
+        listOf(0xFF9CB5C7.toInt(), 0xFF9BC2C7.toInt(), 0xFF9BA7C7.toInt(), 0xFF9BC7BD.toInt(), 0xFF9D9BC7.toInt()),
+        listOf(0xFF9CB5C7.toInt(), 0xFFC7BA9B.toInt(), 0xFFC7AE9B.toInt(), 0xFF253947.toInt(), 0xFF473E25.toInt()),
+        listOf(0xFFA394C7.toInt(), 0xFFBEC794.toInt(), 0xFFC7BD94.toInt(), 0xFF312848.toInt(), 0xFF424828.toInt()),
+        listOf(0xFFC7BEAB.toInt(), 0xFFA5B0C7.toInt(), 0xFF877650.toInt(), 0xFF2E4573.toInt(), 0xFF473B1F.toInt()),
+        listOf(0xFFC7BEAB.toInt(), 0xFFC0ABC7.toInt(), 0xFFABC7BB.toInt(), 0xFF726445.toInt(), 0xFF3D1F47.toInt()),
+        listOf(0xFF4C8F9C.toInt(), 0xFF9C714C.toInt(), 0xFF44585C.toInt(), 0xFF3D342D.toInt(), 0xFF333333.toInt()),
+        listOf(0xFF48B272.toInt(), 0xFFFB122C.toInt(), 0xFFA74DC6.toInt(), 0xFF3794EA.toInt(), 0xFF9A3F38.toInt()),
+        listOf(0xFF29DC72.toInt(), 0xFF5E0A90.toInt(), 0xFFE4B9E4.toInt(), 0xFF376397.toInt(), 0xFF8CEC25.toInt()),
+        listOf(0xFFA531FC.toInt(), 0xFFCC770E.toInt(), 0xFF57EF9C.toInt(), 0xFFF1C107.toInt(), 0xFFDD0A93.toInt()),
+    )
+
+    fun paletteColor(paletteIndex: Int, key: String): Int? =
+        palettes.getOrNull(paletteIndex)?.let { p -> p[(key.hashCode() and 0x7fffffff) % p.size] }
+
     private val _state = kotlinx.coroutines.flow.MutableStateFlow(AppGridConfig())
     @Volatile
     private var loaded = false
@@ -929,6 +954,7 @@ object AppGridPrefs {
             rows = p.getInt("app_grid_rows", 5).coerceIn(4, 8),
             metroIcons = p.getBoolean("metro_white_icons", true),
             colors = colors,
+            paletteIndex = p.getInt("tile_palette", -1),
         )
     }
 
@@ -942,6 +968,7 @@ object AppGridPrefs {
             .putInt("app_grid_rows", next.rows)
             .putBoolean("metro_white_icons", next.metroIcons)
             .putString("app_grid_colors", json)
+            .putInt("tile_palette", next.paletteIndex)
             .apply()
         loaded = true
         _state.value = next

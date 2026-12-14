@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -754,6 +755,7 @@ private fun AppGridRow(
     val style = LocalStyle.current
     val gap = style.tileGap
     val accent = LocalAccent.current
+    val paletteIndex = com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState().value.paletteIndex
     val ink = LocalMetroColors.current.tileContent
     val iconSize = when {
         columns >= 6 -> 28.dp
@@ -769,7 +771,9 @@ private fun AppGridRow(
             var top by remember { mutableFloatStateOf(0f) }
             var height by remember { mutableFloatStateOf(0f) }
             val selected = picked != null && entry.item.id in picked
-            val tileColor = appColors[entry.item.id]?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) } ?: accent
+            val tileColor = appColors[entry.item.id]?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) }
+                ?: com.metrowin.launcher.data.AppGridPrefs.paletteColor(paletteIndex, entry.item.id)?.let { androidx.compose.ui.graphics.Color(it) }
+                ?: accent
             Box(
                 Modifier
                     .weight(1f)

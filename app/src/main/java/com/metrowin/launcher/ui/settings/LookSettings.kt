@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -169,6 +171,47 @@ fun AccentPicker(
         ) { open = !open }
         if (open || custom) {
             CustomColor(settings.customAccent.takeIf { it != 0 } ?: MetroAccents[selectedPreset.coerceIn(MetroAccents.indices)].toArgbInt(), custom, onCustom, onUsePreset)
+        }
+        PaletteSection()
+    }
+}
+
+@Composable
+private fun PaletteSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val gridCfg by com.metrowin.launcher.data.AppGridPrefs.state(context).collectAsState()
+    val frame = LocalMetroColors.current.foreground
+    Column(Modifier.padding(top = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingLabel("Color palettes (Home & App Grid)")
+        MetroButton(
+            if (gridCfg.paletteIndex == -1) "Single accent (active)" else "Use single accent",
+            Modifier.fillMaxWidth().testTag("palette:none"),
+        ) {
+            com.metrowin.launcher.data.AppGridPrefs.update(context) { it.copy(paletteIndex = -1) }
+        }
+        com.metrowin.launcher.data.AppGridPrefs.palettes.chunked(2).forEachIndexed { rowIdx, pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEachIndexed { colIdx, swatches ->
+                    val index = rowIdx * 2 + colIdx
+                    val selected = gridCfg.paletteIndex == index
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .metroPress(onClick = {
+                                com.metrowin.launcher.data.AppGridPrefs.update(context) { it.copy(paletteIndex = index) }
+                            })
+                            .squareClip()
+                            .then(if (selected) Modifier.border(3.dp, frame, LocalStyle.current.squareShape) else Modifier)
+                            .testTag("palette:$index"),
+                    ) {
+                        swatches.forEach { argb ->
+                            Box(Modifier.weight(1f).fillMaxHeight().background(Color(argb)))
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
