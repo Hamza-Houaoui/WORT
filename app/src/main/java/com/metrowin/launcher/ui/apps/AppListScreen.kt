@@ -419,10 +419,6 @@ fun AppListScreen(
     val direction = LocalLayoutDirection.current
     // While searching the list is just the matches, without letter headers, followed by what else was found.
     var searchFocused by remember { mutableStateOf(false) }
-    val frequentApps = remember(model) {
-        model.rows.mapNotNull { (it as? ListRow.App)?.takeIf { a -> a.group == AppListModel.GROUP_FREQUENT } }
-    }
-    val showBottomFrequent = query.isBlank() && frequentApps.isNotEmpty()
     val rows = remember(model, query, results, global, answers, recentSearches, searchFocused, hiddenApps, hiddenOpen) {
         if (query.isBlank()) {
             val base = model.rows.filterNot {
@@ -606,7 +602,7 @@ fun AppListScreen(
             start = sides.calculateStartPadding(direction),
             end = sides.calculateEndPadding(direction),
             top = 12.dp,
-            bottom = if (showBottomFrequent) 8.dp else insets.calculateBottomPadding() + 12.dp,
+            bottom = insets.calculateBottomPadding() + 12.dp,
         ),
     ) {
         displayRows.forEachIndexed { index, row ->
@@ -736,32 +732,10 @@ fun AppListScreen(
         }
         AlphaScroller(
             listState, headers, displayRows.size,
-            top = insets.calculateTopPadding() + 12.dp, bottom = if (showBottomFrequent) 8.dp else insets.calculateBottomPadding() + 12.dp,
+            top = insets.calculateTopPadding() + 12.dp, bottom = insets.calculateBottomPadding() + 12.dp,
             modifier = Modifier.padding(end = sides.calculateEndPadding(direction)),
         )
     }
-    }
-    if (showBottomFrequent) {
-        val topFrequent = frequentApps.take(4)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(LocalMetroColors.current.background)
-                .padding(
-                    start = sides.calculateStartPadding(direction),
-                    end = sides.calculateEndPadding(direction),
-                    top = 4.dp,
-                    bottom = insets.calculateBottomPadding() + 6.dp,
-                ),
-        ) {
-            MetroText(
-                stringResource(R.string.list_frequent),
-                size = 14.sp,
-                color = LocalMetroColors.current.subtle,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            )
-            AppGridRow(topFrequent, topFrequent.size.coerceAtLeast(1), 76.dp, onLaunch, onLongPress, picked, appColors)
-        }
     }
     }
     }
