@@ -83,5 +83,5 @@ object MiniOptions {
     val apps: List<String> = all.map { it.app }.distinct()
 
     @StringRes
-    fun appLabel(app: String): Int = MetroCatalog.apps.first { it.id == app }.label
+    fun appLabel(app: String): Int = MetroCatalog.apps.firstOrNull { it.id == app }?.label ?: R.string.app_name
 }

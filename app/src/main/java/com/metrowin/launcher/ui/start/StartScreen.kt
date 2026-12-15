@@ -975,7 +975,7 @@ private fun PositionedTile(
     val selected = editingKey == cell.key
     // While tiles are being picked for a folder, the ones not picked step back a little and the picked ones stay.
     val picking = pickedKeys != null && cell.isTopLevel
-    val picked = picking && cell.entryId in pickedKeys!!
+    val picked = picking && pickedKeys != null && cell.entryId in pickedKeys
     val editScale by animateFloatAsState(
         targetValue = if ((editingKey != null && !selected) || (picking && !picked)) 0.88f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
@@ -1069,7 +1069,7 @@ private fun PositionedTile(
                     alpha *= (1f - 1.5f * drop.value).coerceIn(0f, 1f)
                 }
             }
-            .then(if (grouped) Modifier.groupTilt(press!!, block, placement.col % 2, placement.row % 2, with(density) { TileGap.toPx() }) else Modifier)
+            .then(if (grouped && press != null) Modifier.groupTilt(press, block, placement.col % 2, placement.row % 2, with(density) { TileGap.toPx() }) else Modifier)
             .metroPress(
                 onClick = {
                     coordinates?.takeIf { it.isAttached }?.let { currentActions.onTileBounds(it.boundsInWindow()) }
@@ -1086,9 +1086,9 @@ private fun PositionedTile(
                         val blockH = tileSize.height * 2 + gapPx
                         val dx = (((placement.col % 2) * (tileSize.width + gapPx) + at.x) / blockW * 2f - 1f).coerceIn(-1f, 1f)
                         val dy = (((placement.row % 2) * (tileSize.height + gapPx) + at.y) / blockH * 2f - 1f).coerceIn(-1f, 1f)
-                        scope.launch { press!!.press(block, dx, dy, tiltMax, 0.95f) }
+                        scope.launch { press?.press(block, dx, dy, tiltMax, 0.95f) }
                     } else {
-                        scope.launch { press!!.release() }
+                        scope.launch { press?.release() }
                     }
                 } else null,
             )
@@ -1124,7 +1124,8 @@ private fun PositionedTile(
             LocalTileNear provides near,
             LocalMetroColors provides colors.onTile(
                 when {
-                    // Modern Droid is a solid tile that can be pale (a color of the user, an icon color): its ink follows it.
+                    // Palette colors and Modern Droid pale tiles adapt ink automatically for crisp contrast.
+                    paletteTint != null -> ColorMath.inkOn(tileColor.copy(alpha = 1f))
                     ownColor != 0 || iconColor != null -> if (LocalStyle.current.kind == ThemeStyle.Droid) ColorMath.inkOn(tileColor.copy(alpha = 1f)) else TileWhite
                     transparent -> colors.tileContent
                     else -> colors.tileInk(index)

@@ -799,7 +799,7 @@ private fun AppGridRow(
                     size = if (columns >= 5) 10.sp else 12.sp,
                     weight = FontWeight.Normal,
                     maxLines = 1,
-                    color = ink,
+                    color = if (tileColor != accent) com.metrowin.launcher.ui.theme.ColorMath.inkOn(tileColor) else ink,
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
                 )
             }
