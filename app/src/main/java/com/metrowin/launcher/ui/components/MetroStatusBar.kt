@@ -483,7 +483,7 @@ internal fun BatteryCell(
     /** 0 to 1: how far the faint fill has gone from the charge toward full, while charging (see [rememberChargeSweep]); read in the draw block. */
     sweep: () -> Float = { 0f },
 ) {
-    val boxMod = if (showPercent) Modifier.size(width = 28.dp, height = 13.dp) else modifier
+    val boxMod = if (showPercent) Modifier.size(width = if (battery.percent >= 100) 32.dp else 28.dp, height = 13.dp) else modifier
     val said = stringResource(R.string.a11y_sb_battery, battery.percent)
     Box(boxMod, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {

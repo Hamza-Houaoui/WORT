@@ -935,8 +935,8 @@ private fun SearchRow(
                     .padding(10.dp),
             ) {
                 val stroke = 2.dp.toPx()
-                drawLine(colors.subtle, Offset(0f, 0f), Offset(size.width, size.height), stroke, StrokeCap.Round)
-                drawLine(colors.subtle, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
+                drawLine(colors.foreground, Offset(0f, 0f), Offset(size.width, size.height), stroke, StrokeCap.Round)
+                drawLine(colors.foreground, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
             }
         } else {
             if (onSelect != null) {
