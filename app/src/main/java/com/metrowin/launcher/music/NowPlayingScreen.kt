@@ -368,14 +368,14 @@ private fun Player(media: MediaInfo, snap: Snap, cover: Cover?, look: Look, play
     if (look.wide) {
         Row(Modifier.fillMaxSize()) {
             val side = (min(look.maxW.value / 2 - 32, look.maxH.value - 140) / fontScale).coerceAtLeast(96f).dp
-            Box(Modifier.weight(1f).fillMaxHeight().then(skip), contentAlignment = Alignment.Center) { if (coverShown) CoverBlock(cover!!, side, opts.disc, media.playing) }
+            Box(Modifier.weight(1f).fillMaxHeight().then(skip), contentAlignment = Alignment.Center) { if (coverShown) cover?.let { CoverBlock(it, side, opts.disc, media.playing) } }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) { Controls(media, snap, look, players, onPick, listened) }
         }
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
             val room = if (opts.car) 0.15f else if (look.pageCover) 0.3f else 0.42f
             val side = (min(look.maxW.value - 48, look.maxH.value * room) / fontScale).dp
-            Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(side).then(skip), contentAlignment = Alignment.Center) { if (coverShown && !opts.car) CoverBlock(cover!!, side, opts.disc, media.playing) }
+            Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(side).then(skip), contentAlignment = Alignment.Center) { if (coverShown && !opts.car) cover?.let { CoverBlock(it, side, opts.disc, media.playing) } }
             Controls(media, snap, look, players, onPick, listened)
         }
     }

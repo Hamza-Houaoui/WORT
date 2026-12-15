@@ -184,7 +184,7 @@ private fun FaceToggle(
             when {
                 missing -> {
                     SettingHint(stringResource(R.string.infoe_status_permission), Modifier.testTag("info:status:${part.key}"))
-                    ActionSetting(stringResource(R.string.infoe_allow), { ask(permission!!) }, tag = "info:allow:${part.key}")
+                    ActionSetting(stringResource(R.string.infoe_allow), { permission?.let(ask) }, tag = "info:allow:${part.key}")
                 }
                 part in NeedsUsage && !env.usageAllowed() -> {
                     SettingHint(stringResource(R.string.infoe_status_usage), Modifier.testTag("info:status:${part.key}"))
