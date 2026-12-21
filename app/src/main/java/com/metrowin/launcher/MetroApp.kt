@@ -21,5 +21,12 @@ class MetroApp : Application() {
         CrashLog.install(filesDir, onCrash = { SafeStart.recordCrash(this) }, version = runCatching { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("?"))
         // The mini apps decode the settings in onCreate, before the first frame: this leaves the decoded copy ready, so they do not do it on the main thread.
         Thread { SettingsStore.of(this).load() }.start()
+        com.metrowin.launcher.kdeconnect.KdeConnectManager.init(this)
+        val kdePrefs = com.metrowin.launcher.kdeconnect.KdeConnectPrefs.read(this)
+        if (kdePrefs.autoStart && kdePrefs.trustedIds.isNotEmpty()) {
+            com.metrowin.launcher.kdeconnect.KdeConnectManager.startService(this)
+        }
+        com.metrowin.launcher.ecosystem.EcosystemBackup.runDailyBackupIfDue(this)
+        com.metrowin.launcher.notifications.BluetoothHeadphoneMonitor.init(this)
     }
 }

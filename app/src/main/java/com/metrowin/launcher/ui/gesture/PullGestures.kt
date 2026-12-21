@@ -127,6 +127,46 @@ fun pullDownConnection(panel: PullPanel, startScroll: ScrollState, blocked: () -
         }
     }
 
+/** Triggers [onPullDown] once when pulling down from the top of [startScroll]. */
+fun pullDownTriggerConnection(
+    startScroll: ScrollState,
+    blocked: () -> Boolean,
+    thresholdPx: Float = 72f,
+    onPullDown: () -> Unit,
+): NestedScrollConnection =
+    object : NestedScrollConnection {
+        private var startedAtTop: Boolean? = null
+        private var pulled = 0f
+        private var fired = false
+
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source == NestedScrollSource.UserInput && startedAtTop == null) {
+                startedAtTop = startScroll.value == 0
+                pulled = 0f
+                fired = false
+            }
+            return Offset.Zero
+        }
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || available.y <= 0f || blocked() || startScroll.value != 0) return Offset.Zero
+            if (startedAtTop != true || fired) return Offset.Zero
+            pulled += available.y
+            if (pulled >= thresholdPx) {
+                fired = true
+                onPullDown()
+            }
+            return Offset(0f, available.y)
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            startedAtTop = null
+            pulled = 0f
+            fired = false
+            return Velocity.Zero
+        }
+    }
+
 /**
  * The other way round, on the open panel: when its list has nothing left to scroll, pushing further up
  * pushes the panel up with it, and the panel keeps the finger until it lets go (moving back down brings

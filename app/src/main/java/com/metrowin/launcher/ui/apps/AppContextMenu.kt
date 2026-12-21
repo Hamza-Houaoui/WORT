@@ -2,6 +2,7 @@ package com.metrowin.launcher.ui.apps
 
 import com.metrowin.launcher.ui.components.Spacing
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import com.metrowin.launcher.ui.anim.LocalTapFeedback
 import com.metrowin.launcher.ui.theme.panel
 import androidx.compose.foundation.background
@@ -101,6 +102,7 @@ fun AppContextMenu(
     /** The pixels at the bottom the system covers (the navigation bar): the menu stays above them. */
     bottomInset: Int = WindowInsets.navigationBars.getBottom(LocalDensity.current),
 ) {
+    val gridCfg by com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState()
     val entries = MenuEntries(
         pinned, onPinToggle, onUninstall, onHide, onAddToFolder, shortcuts, onShortcut, onRename, onResetName, onInfo, locked, onToggleLock, onPinShortcut,
         onStore, onShare, onAddToList, onSelect, onChangeIcon, onChangeColor, onSimilar,
@@ -133,9 +135,9 @@ fun AppContextMenu(
         ) {
             if (openUp) {
                 Menu(state.item, entries, Modifier.weight(1f, fill = false))
-                AppRowContent(state.item, compact = compact)
+                AppRowContent(state.item, compact = compact, paletteIndex = gridCfg.paletteIndex, customColors = gridCfg.colors)
             } else {
-                AppRowContent(state.item, compact = compact)
+                AppRowContent(state.item, compact = compact, paletteIndex = gridCfg.paletteIndex, customColors = gridCfg.colors)
                 Menu(state.item, entries, Modifier.weight(1f, fill = false))
             }
         }

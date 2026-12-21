@@ -170,6 +170,7 @@ class SettingsIndexTest : ScreenshotBase() {
     @Test fun theStatusBarPageIsTheIndex() = assertPageHasExactly(SettingsSection.StatusBar, anchorsOf(SettingsSection.StatusBar))
     @Test fun theStartBehaviourPageIsTheIndex() = assertPageHasExactly(SettingsSection.StartBehaviour, anchorsOf(SettingsSection.StartBehaviour))
     @Test fun theNotificationsPageIsTheIndex() = assertPageHasExactly(SettingsSection.Notifications, anchorsOf(SettingsSection.Notifications))
+    @Test fun theDevicesPageIsTheIndex() = assertPageHasExactly(SettingsSection.Devices, anchorsOf(SettingsSection.Devices))
     @Test fun theAccessibilityPageIsTheIndex() = assertPageHasExactly(SettingsSection.Accessibility, anchorsOf(SettingsSection.Accessibility))
     @Test fun theLockPageIsTheIndex() = assertPageHasExactly(SettingsSection.Lock, anchorsOf(SettingsSection.Lock))
     @Test fun theScreenPageIsTheIndex() = assertPageHasExactly(SettingsSection.Screen, anchorsOf(SettingsSection.Screen))

@@ -176,7 +176,7 @@ import com.metrowin.launcher.ui.gesture.PagerBack
 import com.metrowin.launcher.ui.gesture.PanelBack
 import com.metrowin.launcher.ui.gesture.TurnstileBack
 import com.metrowin.launcher.gestures.LockAccessibilityService
-import com.metrowin.launcher.ui.gesture.pullDownConnection
+import com.metrowin.launcher.ui.gesture.pullDownTriggerConnection
 import com.metrowin.launcher.ui.gesture.twoFingerSwipe
 import com.metrowin.launcher.ui.gesture.pullDownFromTop
 import com.metrowin.launcher.ui.gesture.rememberPullPanel
@@ -397,7 +397,10 @@ fun LauncherApp(vm: LauncherViewModel) {
     val screenWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value }
     val screenHeightDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value }
     // A wide screen shows Start and the app list side by side: the tiles then have half of the width.
-    val sideBySide = !settings.kidsMode && StartPanels.active(settings.twoPanels, screenWidthDp, screenHeightDp)
+    val gridConfig by com.metrowin.launcher.data.AppGridPrefs.state(appContext).collectAsStateWithLifecycle()
+    val isLargeScreen = maxOf(screenWidthDp, screenHeightDp) >= 720f && minOf(screenWidthDp, screenHeightDp) >= 540f
+    val win8Active = !settings.kidsMode && gridConfig.win8Mode && isLargeScreen
+    val sideBySide = !settings.kidsMode && !win8Active && StartPanels.active(settings.twoPanels, screenWidthDp, screenHeightDp)
     val startWidthDp = StartPanels.startWidthDp(sideBySide, screenWidthDp)
     val about = remember(appContext) { AboutInfo.of(appContext) }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (vm.whatsNewDue(about.versionCode)) whatsNew = true }
@@ -1031,6 +1034,28 @@ fun LauncherApp(vm: LauncherViewModel) {
                 return
             }
         }
+        val ecoPkg = if (com.metrowin.launcher.ecosystem.EcosystemPrefs.read(appContext).preferEcosystemApps) {
+            when (item.id) {
+                "stock:photos", "photos" -> "com.wingallery.app"
+                "stock:music", "music" -> "app.podium"
+                "stock:files", "files" -> "com.the412banner.bfe"
+                else -> null
+            }
+        } else null
+        val ecoIntent = when {
+            ecoPkg == "app.podium" ->
+                appContext.packageManager.getLaunchIntentForPackage("app.podium")
+                    ?: appContext.packageManager.getLaunchIntentForPackage("app.podium.debug")
+            ecoPkg != null -> appContext.packageManager.getLaunchIntentForPackage(ecoPkg)
+            else -> null
+        }
+        if (ecoIntent != null) {
+            runCatching {
+                ecoIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                appContext.startActivity(ecoIntent)
+                return
+            }
+        }
         openNow(item, startKey)
     }
 
@@ -1386,8 +1411,13 @@ fun LauncherApp(vm: LauncherViewModel) {
         naming.renamingFolderId != null || tutorialVisible
     val currentPullBlocked by rememberUpdatedState(pullBlocked)
     val pullConnections = List(LauncherSettings.MAX_START_PAGES) { page ->
-        remember(panel, page) {
-            pullDownConnection(panel, startScrolls[page]) { currentPullBlocked || pagerState.currentPage != page }
+        remember(page) {
+            pullDownTriggerConnection(startScrolls[page], { currentPullBlocked || pagerState.currentPage != page }) {
+                scope.launch {
+                    pagerState.animateScrollToPage(appsPage)
+                    searchFocus++
+                }
+            }
         }
     }
     val edgeZone = WindowInsets.statusBars.union(WindowInsets.displayCutout).getTop(density) + with(density) { EDGE_PULL_ZONE.toPx() }
@@ -1519,6 +1549,50 @@ fun LauncherApp(vm: LauncherViewModel) {
                         readOnly = true,
                         header = { KidsHeader(onExit = ::requestExitKidsCorner) },
                     )
+                } else if (win8Active) {
+                    var win8ShowingApps by rememberSaveable { mutableStateOf(false) }
+                    com.metrowin.launcher.ui.start.Win8StartScreen(
+                        cells = cellsByPage.getOrElse(0) { emptyList() },
+                        showingApps = win8ShowingApps,
+                        battery = battery,
+                        actions = startActions,
+                        onToggleApps = { win8ShowingApps = !win8ShowingApps },
+                        onOpenSearch = {
+                            win8ShowingApps = true
+                            searchFocus++
+                        },
+                        onOpenSettings = { settingsOpen = true },
+                        onOpenQuickPanel = { panel.open() },
+                    ) {
+                        AppListScreen(
+                            hiddenApps = hiddenApps, hiddenOpen = hiddenOpen, onToggleHidden = ::toggleHidden,
+                            settingState = { id -> SettingToggles.of(id)?.read?.invoke(settings) },
+                            onFlipSetting = { id, on -> SettingToggles.of(id)?.let { toggle -> vm.updateSettings { toggle.write(it, on) } } },
+                            onDoubleTap = if (settings.doubleTapSleep) ({ perform(GestureAction.LockScreen) }) else null,
+                            model = appList,
+                            listState = listState,
+                            replayToken = listReplay,
+                            exiting = listExiting,
+                            onLaunch = { item ->
+                                if (appPick != null) togglePick(item) else { vm.rememberSearch(query); open(item, null) }
+                            },
+                            onLongPress = { item, top, height ->
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (appPick != null) togglePick(item) else menu = MenuState(item, top, height)
+                            },
+                            picked = appPick,
+                            onHeaderClick = { jumpOpen = true },
+                            query = query,
+                            onQueryChange = { query = it },
+                            results = search.results,
+                            highlight = highlight,
+                            global = search.global,
+                            searchFocus = if (searchFocus == searchHandled) 0 else searchFocus,
+                            onSearchFocusDone = { searchHandled = searchFocus },
+                            onVoice = if (settings.voiceButton) ({ voiceRequest++ }) else null,
+                            onSelect = if (!settings.lockStart && appPick == null) ({ appPick = emptySet() }) else null,
+                        )
+                    }
                 } else LauncherPager(
                     startAccent = settings.accentStart,
                     appsAccent = settings.accentApps,
@@ -1588,6 +1662,12 @@ fun LauncherApp(vm: LauncherViewModel) {
                                                 )
                                             }
                                         }
+                                        com.metrowin.launcher.ui.components.EcosystemStatusCircles(
+                                            circleSize = 28.dp,
+                                            activeColor = com.metrowin.launcher.ui.theme.LocalMetroColors.current.foreground,
+                                            interactive = true,
+                                            modifier = Modifier.padding(top = 10.dp, end = 6.dp),
+                                        )
                                     }
                                 }
                             } else {
@@ -2243,6 +2323,7 @@ fun LauncherApp(vm: LauncherViewModel) {
                             onOpenAccessibilitySettings = vm::openAccessibilitySettings,
                             onAddRecentsTile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) vm::requestRecentsTile else null,
                             notificationPackages = badges.keys,
+                            onPinKdeConnect = { vm.pinStockApp("kdeconnect") },
                             onAppNotificationSettings = { pkg -> vm.openAppNotificationSettings(pkg) },
                         ),
                         section = settingsSection,
@@ -2362,6 +2443,9 @@ fun LauncherApp(vm: LauncherViewModel) {
                     whatsNew = false
                     vm.whatsNewClosed(about.versionCode)
                 }
+                com.metrowin.launcher.ui.settings.EcosystemSetupPromptHost(
+                    blockedByOtherDialog = safeNotice || tutorialVisible || lookOpen || newsOnScreen || pendingRestore != null,
+                )
 
                 pendingRestore?.let { backup ->
                     RestoreDialog(backup, settings, pages.sumOf { it.size }, onDone = vm::applyRestore, onCancel = vm::cancelRestore)

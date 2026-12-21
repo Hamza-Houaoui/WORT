@@ -2166,6 +2166,10 @@ in front %3$s · in the background %4$s
     <string name="wal_empty">No cards yet. Tap + to add a loyalty card or a ticket.</string>
     <string name="wal_kind_loyalty">loyalty</string>
     <string name="wal_kind_ticket">tickets</string>
+    <string name="wal_kind_bank">bank</string>
+    <string name="wal_kind_id">id &amp; passport</string>
+    <string name="wal_kind_driver">driver license</string>
+    <string name="wal_kind_document">documents</string>
     <string name="wal_kind_other">other</string>
     <string name="wal_new">New card</string>
     <string name="wal_code">Code (numbers or text)</string>

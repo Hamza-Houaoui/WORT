@@ -81,6 +81,7 @@ class NotificationService : NotificationListenerService() {
         keepAtOnce(sbn)
         // A banner that was due and could not be drawn leaves the notification of Android where it is: it is shown by one of the two, never by none.
         if (showOverBanner(sbn)) hideSystemCopy(sbn)
+        com.metrowin.launcher.kdeconnect.KdeConnectManager.onPhoneNotificationPosted(this, sbn)
         changed(news = !sbn.isOngoing)
         clearIfSeen(sbn)
     }
@@ -222,6 +223,7 @@ class NotificationService : NotificationListenerService() {
         if (reason != REASON_LISTENER_CANCEL && reason != REASON_LISTENER_CANCEL_ALL) {
             if (NotificationHub.removedByUser(reason)) NotificationHub.forget(sbn.key) else NotificationHub.withdraw(sbn.key, sbn.postTime)
             overlaySeen.remove(sbn.key)
+            com.metrowin.launcher.kdeconnect.KdeConnectManager.onPhoneNotificationRemoved(this, sbn)
         }
         entries.remove(sbn.key)
         changed()

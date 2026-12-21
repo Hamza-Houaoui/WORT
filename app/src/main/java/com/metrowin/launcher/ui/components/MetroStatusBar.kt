@@ -1,5 +1,6 @@
 package com.metrowin.launcher.ui.components
 
+import com.metrowin.launcher.ui.anim.metroPress
 import com.metrowin.launcher.ui.theme.Danger
 import androidx.compose.ui.res.pluralStringResource
 import androidx.annotation.StringRes
@@ -336,12 +337,15 @@ fun MetroStatusBar(
             }
             Spacer(Modifier.width(holes.centerEnd!! - holes.centerStart))
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.End)) {
+                EcosystemStatusCircles(circleSize = 14.dp, activeColor = color, interactive = false)
                 batteryPart()
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
                 timePart(); notificationsPart()
             }
+            Spacer(Modifier.weight(1f))
+            EcosystemStatusCircles(circleSize = 15.dp, activeColor = color, interactive = false)
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
                 togglesPart(); radiosPart(); batteryPart()
@@ -351,6 +355,125 @@ fun MetroStatusBar(
 }
 
 private const val RADIO_REFRESH_MS = 4_000L
+
+/**
+ * Three circular Metro status indicators for Tailscale, Syncthing, and LocalSend:
+ * - White ([activeColor]) = active/connected
+ * - Red (#FF3B30) = not active / disconnected
+ * When [interactive] is true, tapping a circle launches FORT (BFE) directly to that tab.
+ */
+@Composable
+fun EcosystemStatusCircles(
+    circleSize: Dp = 28.dp,
+    activeColor: Color = Color.White,
+    interactive: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val eco by com.metrowin.launcher.ecosystem.EcosystemPrefs.state(context).collectAsState()
+    val (tsActive, stActive, lsActive) = remember(eco.bfeConfigJson) {
+        val obj = runCatching { org.json.JSONObject(eco.bfeConfigJson) }.getOrNull()
+        Triple(
+            obj?.optBoolean("tailscaleConnected", false) == true,
+            obj?.optBoolean("syncthingConnected", false) == true,
+            obj?.optBoolean("localSendRunning", false) == true,
+        )
+    }
+    val inactiveColor = Color(0xFFFF3B30)
+    val spacing = if (circleSize <= 16.dp) 5.dp else 10.dp
+
+    fun openFortTab(tab: String) {
+        val launch = context.packageManager.getLaunchIntentForPackage("com.the412banner.bfe") ?: return
+        launch.putExtra("open_tab", tab)
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(launch) }
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        // 1. Tailscale (3x3 dot grid inside circle)
+        EcoCircleBadge(
+            size = circleSize,
+            tint = if (tsActive) activeColor else inactiveColor,
+            label = if (tsActive) "Tailscale active" else "Tailscale off",
+            onClick = if (interactive) ({ openFortTab("tailscale") }) else null,
+        ) { c ->
+            val r = size.minDimension * 0.068f
+            val step = size.minDimension * 0.19f
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            for (gx in -1..1) {
+                for (gy in -1..1) {
+                    val alpha = if (gy == 0 || (gx == 0 && gy == 1)) 1f else 0.45f
+                    drawCircle(c.copy(alpha = alpha), radius = r, center = Offset(cx + gx * step, cy + gy * step))
+                }
+            }
+        }
+        // 2. Syncthing (3 connected nodes inside circle)
+        EcoCircleBadge(
+            size = circleSize,
+            tint = if (stActive) activeColor else inactiveColor,
+            label = if (stActive) "Syncthing active" else "Syncthing off",
+            onClick = if (interactive) ({ openFortTab("syncthing") }) else null,
+        ) { c ->
+            val w = size.width
+            val h = size.height
+            val stroke = (w * 0.075f).coerceAtLeast(1.1f)
+            val p1 = Offset(w * 0.30f, h * 0.62f)
+            val p2 = Offset(w * 0.56f, h * 0.48f)
+            val p3 = Offset(w * 0.70f, h * 0.30f)
+            val p4 = Offset(w * 0.68f, h * 0.70f)
+            drawLine(c, p1, p2, stroke)
+            drawLine(c, p2, p3, stroke)
+            drawLine(c, p2, p4, stroke)
+            val nr = w * 0.08f
+            drawCircle(c, nr, p1)
+            drawCircle(c, nr, p3)
+            drawCircle(c, nr, p4)
+        }
+        // 3. LocalSend (upward share / broadcast waves inside circle)
+        EcoCircleBadge(
+            size = circleSize,
+            tint = if (lsActive) activeColor else inactiveColor,
+            label = if (lsActive) "LocalSend active" else "LocalSend off",
+            onClick = if (interactive) ({ openFortTab("localsend") }) else null,
+        ) { c ->
+            val w = size.width
+            val h = size.height
+            val stroke = (w * 0.08f).coerceAtLeast(1.1f)
+            val cx = w * 0.50f
+            drawLine(c, Offset(cx, h * 0.72f), Offset(cx, h * 0.30f), stroke, StrokeCap.Round)
+            drawLine(c, Offset(cx, h * 0.30f), Offset(w * 0.34f, h * 0.46f), stroke, StrokeCap.Round)
+            drawLine(c, Offset(cx, h * 0.30f), Offset(w * 0.66f, h * 0.46f), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun EcoCircleBadge(
+    size: Dp,
+    tint: Color,
+    label: String,
+    onClick: (() -> Unit)?,
+    drawGlyph: androidx.compose.ui.graphics.drawscope.DrawScope.(Color) -> Unit,
+) {
+    val mod = Modifier
+        .size(size)
+        .semantics { contentDescription = label }
+        .then(if (onClick != null) Modifier.metroPress(onClick = onClick) else Modifier)
+    Canvas(mod) {
+        val ring = (this.size.minDimension * 0.075f).coerceAtLeast(1.1.dp.toPx())
+        drawCircle(
+            color = tint,
+            radius = (this.size.minDimension - ring) / 2f,
+            style = Stroke(width = ring),
+        )
+        drawGlyph(tint)
+    }
+}
 
 /** An icon with no text of its own, named for a screen reader. */
 @Composable

@@ -1,6 +1,8 @@
 package com.metrowin.launcher.ui.actioncenter
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -34,11 +36,17 @@ object MetroToast {
     private val now = MutableStateFlow<Message?>(null)
     internal val current: StateFlow<Message?> = now
     private val hosts = AtomicInteger()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var last = 0L
 
     fun show(context: Context, text: CharSequence, action: String? = null, onAction: (() -> Unit)? = null) {
         if (hosts.get() == 0) {
-            Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
+            val app = context.applicationContext
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                Toast.makeText(app, text, Toast.LENGTH_LONG).show()
+            } else {
+                mainHandler.post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
+            }
             return
         }
         synchronized(this) {

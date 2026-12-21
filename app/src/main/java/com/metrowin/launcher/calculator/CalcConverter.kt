@@ -61,8 +61,10 @@ import java.util.Currency
 import java.util.Locale
 
 /** The converter of units and money. The rates are asked for only when the money is looked at, and only if the ones kept are old. */
+private val PRIORITY_CURRENCIES = listOf("TRY", "USD", "EUR", "TND", "GBP", "SAR", "EGP", "AED")
+
 @Composable
-internal fun ConverterPage(options: CalcOptions, menu: List<AppBarItem>) {
+internal fun ConverterPage(options: CalcOptions, menu: List<AppBarItem>, openCurrencySignal: Int = 0) {
     val context = LocalContext.current
     val locale = Locale.getDefault()
     val look = options[CalcOption.Look]
@@ -75,20 +77,24 @@ internal fun ConverterPage(options: CalcOptions, menu: List<AppBarItem>) {
     var toSymbol by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableIntStateOf(0) }
     var swaps by remember { mutableIntStateOf(0) }
-    val kind = kinds.getOrNull(kindIndex)
+    val kind = if (kindIndex == 0) null else kinds.getOrNull(kindIndex - 1)
     val repository = remember { CurrencyRepository(context) }
     var rates by remember { mutableStateOf(repository.cached()) }
     LaunchedEffect(kind == null) {
         if (kind == null) {
             val now = System.currentTimeMillis()
             val kept = rates
-            if (kept == null || now - kept.fetchedAt > Currencies.MAX_AGE_MS) withContext(Dispatchers.IO) { repository.fetch(now) }?.let { rates = it }
+            if (kept == null || now - kept.fetchedAt > Currencies.MAX_AGE_MS || "TND" !in kept.perEuro) withContext(Dispatchers.IO) { repository.fetch(now) }?.let { rates = it }
         }
     }
     val kindName = kind?.name ?: "Currency"
     val base: List<String> = kind?.let { k -> ConvertTable.units.getValue(k).map { it.symbol } } ?: rates?.let { (it.perEuro.keys + "EUR").sorted() }.orEmpty()
     fun favorite(symbol: String) = "$kindName:$symbol" in options.favorites
-    val symbols = base.sortedBy { if (favorite(it)) 0 else 1 }
+    val symbols = base.sortedBy {
+        if (favorite(it)) -100
+        else if (kind == null) PRIORITY_CURRENCIES.indexOf(it).let { idx -> if (idx >= 0) idx else 100 }
+        else 0
+    }
     val from = symbols.firstOrNull { it == fromSymbol } ?: symbols.getOrNull(0)
     val to = symbols.firstOrNull { it == toSymbol } ?: symbols.getOrNull(1)
     val amount = ConvertTable.parseAmount(input)
@@ -107,12 +113,14 @@ internal fun ConverterPage(options: CalcOptions, menu: List<AppBarItem>) {
         value?.let { CalcEngine.format(BigDecimal(it).round(MathContext(10)).toDouble(), locale) } ?: "—"
 
     fun chooseKind(index: Int) { kindIndex = index; fromSymbol = ""; toSymbol = "" }
+    LaunchedEffect(openCurrencySignal) { if (openCurrencySignal > 0) chooseKind(0) }
 
-    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).padding(horizontal = 24.dp)) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                items(kinds) { k -> Chip(kindName(k), kind == k, "calc:kind:${k.name}", look = look) { chooseKind(kinds.indexOf(k)) } }
-                item { Chip(stringResource(R.string.calc_kind_currency), kind == null, "calc:kind:Currency", look = look) { chooseKind(kinds.size) } }
+                item { Chip(stringResource(R.string.calc_kind_currency), kind == null, "calc:kind:Currency", look = look) { chooseKind(0) } }
+                items(kinds) { k -> Chip(kindName(k), kind == k, "calc:kind:${k.name}", look = look) { chooseKind(kinds.indexOf(k) + 1) } }
             }
             if (kind == null && rates == null) PageNote(stringResource(R.string.calc_rates_missing), Modifier.padding(bottom = 8.dp).testTag("calc:rates:missing"))
             MetroTextField(input, { input = ConvertTable.cleanAmount(it) }, stringResource(R.string.calc_amount), Modifier.testTag("calc:amount"), keyboardType = KeyboardType.Decimal)
@@ -168,6 +176,7 @@ internal fun ConverterPage(options: CalcOptions, menu: List<AppBarItem>) {
                 }
             }
         }
+    }
     }
 }
 

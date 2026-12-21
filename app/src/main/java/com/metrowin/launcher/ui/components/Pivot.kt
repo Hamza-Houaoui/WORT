@@ -56,6 +56,7 @@ fun PivotHeader(
     size: androidx.compose.ui.unit.TextUnit = if (LocalStyle.current.isClassic) MetroType.PivotClassic else MetroType.Pivot,
     /** A colour for the titles (the current one in full, the others fainter) instead of the foreground; null keeps the usual look. */
     color: androidx.compose.ui.graphics.Color? = null,
+    showTitle: Boolean = true,
 ) {
     val colors = LocalMetroColors.current
     val classic = LocalStyle.current.isClassic
@@ -87,7 +88,7 @@ fun PivotHeader(
         // A title longer than the page (German, French) is drawn smaller to fit it, not run off the edge.
         val room = maxWidth
         Column {
-            AppTitleLine()
+            if (showTitle) AppTitleLine()
             // 44 sp at the biggest text of the phone is a title that leaves no room: the titles stop at a size that still fits.
             FontScaleAtMost(TextScaleCap.PIVOT) {
             Row(

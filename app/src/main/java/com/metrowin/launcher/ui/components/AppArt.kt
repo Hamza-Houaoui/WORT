@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import com.metrowin.launcher.data.IconLoader
 import com.metrowin.launcher.model.AppItem
+import com.metrowin.launcher.ui.theme.ColorMath
 import com.metrowin.launcher.ui.theme.LocalAccent
 import com.metrowin.launcher.ui.theme.LocalMetroColors
 import com.metrowin.launcher.ui.theme.litFill
@@ -51,16 +53,35 @@ fun rememberIconTileColor(item: AppItem): Color? {
     return color
 }
 
+/** Exact dominant colour of [item]'s original app icon (works even when Metro White Icons is enabled). */
+@Composable
+fun rememberOriginalIconColor(item: AppItem): Color? {
+    val loader = LocalIconLoader.current
+    val color by produceState<Color?>(null, item.id, loader) {
+        value = loader?.originalIconColor(item)?.let(::Color)
+    }
+    return color
+}
+
 /** The app's own icon as a flat square. Draws nothing until the icon is loaded. */
 @Composable
-fun AppIcon(item: AppItem, size: Dp, modifier: Modifier = Modifier) {
+fun AppIcon(item: AppItem, size: Dp, modifier: Modifier = Modifier, tint: Color? = null) {
     val loader = LocalIconLoader.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val bitmap by produceState(loader?.peek(item, px)?.asImageBitmap(), item.id, px, loader, loader?.revision) {
         value = loader?.load(item, px)?.asImageBitmap()
     }
     val shape = LocalIconShape.current
-    bitmap?.let { Image(it, contentDescription = null, modifier = modifier.size(size).then(if (shape != null) Modifier.clip(shape) else Modifier)) }
+    val metroWhite = loader?.metroWhiteEnabled == true
+    val effectiveTint = if (metroWhite) (tint ?: LocalMetroColors.current.tileContent) else null
+    bitmap?.let {
+        Image(
+            it,
+            contentDescription = null,
+            colorFilter = effectiveTint?.let(ColorFilter::tint),
+            modifier = modifier.size(size).then(if (shape != null) Modifier.clip(shape) else Modifier),
+        )
+    }
 }
 
 /** A stock app is its Metro glyph, any other app is its own icon. */
@@ -70,25 +91,42 @@ fun AppArt(item: AppItem, size: Dp, modifier: Modifier = Modifier) {
     if (glyph != null) GlyphIcon(glyph, size, modifier) else AppIcon(item, size, modifier)
 }
 
-/** The square next to an app's name in the app list: glyph on the accent colour, or the plain icon. */
+/** The square next to an app's name in the app list: glyph on the accent/palette colour, or the plain icon. */
 @Composable
-fun AppSquare(item: AppItem, size: Dp, modifier: Modifier = Modifier) {
+fun AppSquare(
+    item: AppItem,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    ink: Color? = null,
+    onTile: Boolean = false,
+    tileColor: Color? = null,
+) {
     val glyph = item.glyph
     val loader = LocalIconLoader.current
     // Read revision so toggling Windows Phone white icons recomposes AppSquare immediately.
     @Suppress("UNUSED_VARIABLE")
     val rev = loader?.revision
     val metroWhite = glyph == null && loader?.metroWhiteEnabled == true
+    val bgModifier = when {
+        onTile -> Modifier
+        tileColor != null && (glyph != null || metroWhite) -> Modifier.squareClip().background(tileColor)
+        glyph != null -> Modifier.litFill(true)
+        metroWhite -> Modifier
+        else -> (LocalIconShape.current?.let { Modifier.clip(it) } ?: Modifier.squareClip()).background(LocalMetroColors.current.surface)
+    }
+    val resolvedInk = when {
+        ink != null -> ink
+        onTile -> LocalMetroColors.current.tileContent
+        tileColor != null -> ColorMath.inkOn(tileColor)
+        glyph != null -> ColorMath.inkOn(LocalAccent.current)
+        else -> LocalMetroColors.current.foreground
+    }
     Box(
-        modifier.size(size).then(
-            if (glyph != null) Modifier.litFill(true)
-            else if (metroWhite) Modifier
-            else (LocalIconShape.current?.let { Modifier.clip(it) } ?: Modifier.squareClip()).background(LocalMetroColors.current.surface),
-        ),
+        modifier.size(size).then(bgModifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (glyph != null) GlyphIcon(glyph, size * GLYPH_IN_SQUARE, color = onAccent())
-        else if (metroWhite) AppIcon(item, size * GLYPH_IN_SQUARE)
+        if (glyph != null) GlyphIcon(glyph, size * GLYPH_IN_SQUARE, color = resolvedInk)
+        else if (metroWhite) AppIcon(item, size * GLYPH_IN_SQUARE, tint = resolvedInk)
         else AppIcon(item, size)
     }
 }

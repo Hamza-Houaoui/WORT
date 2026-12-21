@@ -1435,7 +1435,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val written = withContext(Dispatchers.IO) {
                 runCatching {
-                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!
+                    (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open stream"))
                         .use { it.write(ThemeCodec.encode(_settings.value).toByteArray()) }
                 }.isSuccess
             }
@@ -1448,7 +1448,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val themed = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readAtMost(MAX_LAYOUT_BYTES) }!!
+                    val bytes = (getApplication<Application>().contentResolver.openInputStream(uri) ?: error("Cannot open stream")).use { it.readAtMost(MAX_LAYOUT_BYTES) }
+                        ?: error("Cannot read stream")
                     ThemeCodec.decode(bytes.decodeToString(), _settings.value)
                 }.getOrNull()
             }
@@ -1760,6 +1761,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Pins [item] at the end of Start screen [page]. */
     fun pin(item: AppItem, page: Int = 0) = updatePages { StartPages.pin(it, item.id, page) }
+
+    /** Pins a stock/mini app by its catalog id (e.g. "kdeconnect"). */
+    fun pinStockApp(stockId: String) {
+        val item = _items.value.firstOrNull { it.id == "stock:$stockId" } ?: return
+        if (isPinned(item.id)) tell(R.string.pin_already) else { pin(item); tell(R.string.pin_done) }
+    }
 
     /** Pins the app with this package, when it is among the apps of the phone and not on Start yet (the banner after an install from F-Droid). */
     fun pinPackage(packageName: String) {
@@ -2722,7 +2729,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val written = withContext(Dispatchers.IO) {
                 runCatching {
                     val text = AppListBackup.encode(apps, System.currentTimeMillis())
-                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                    (getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open stream")).use { it.write(text.toByteArray()) }
                 }.isSuccess
             }
             tell(if (written) R.string.apps_backup_saved else R.string.backup_failed)
@@ -2734,7 +2741,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    AppListBackup.decode(getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readAtMost(MAX_LAYOUT_BYTES) }!!.decodeToString())
+                    val bytes = (getApplication<Application>().contentResolver.openInputStream(uri) ?: error("Cannot open stream")).use { it.readAtMost(MAX_LAYOUT_BYTES) }
+                        ?: error("Cannot read stream")
+                    AppListBackup.decode(bytes.decodeToString())
                 }.getOrNull()
             }
             if (saved == null) {

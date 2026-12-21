@@ -87,6 +87,11 @@ class ShareInActivity : MiniActivity() {
                 if (got.text.isBlank() && got.pictures.isEmpty()) MetroText(stringResource(R.string.share_in_nothing), size = 18.sp)
                 else {
                     MetroButton(stringResource(R.string.share_in_note), Modifier.fillMaxWidth().testTag("share:note")) { run(R.string.share_in_done_note) { saveNote(context, got) } }
+                    MetroButton("send with metrodrop", Modifier.fillMaxWidth()) {
+                        val drop = Intent(intent).setClass(context, com.metrowin.launcher.metrodrop.MetroDropActivity::class.java)
+                        runCatching { context.startActivity(drop) }
+                        finish()
+                    }
                     if (got.text.isNotBlank()) MetroButton(stringResource(R.string.share_in_todo), Modifier.fillMaxWidth().testTag("share:todo")) {
                         run(R.string.share_in_done_todo) { saveTodo(context, got) }
                     }

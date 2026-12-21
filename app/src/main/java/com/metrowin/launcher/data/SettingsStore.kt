@@ -903,9 +903,13 @@ data class AppGridConfig(
     val metroIcons: Boolean = true,
     val colors: Map<String, Int> = emptyMap(),
     val paletteIndex: Int = -1,
+    val win8Mode: Boolean = false,
 )
 
 object AppGridPrefs {
+    const val PALETTE_SINGLE_ACCENT = -1
+    const val PALETTE_APP_ICON = -2
+
     val palettes: List<List<Int>> = listOf(
         listOf(0xFF807A67.toInt(), 0xFFFFA84F.toInt(), 0xFF4F9BFF.toInt(), 0xFFFFA84F.toInt(), 0xFFFFA84F.toInt()),
         listOf(0xFF232B33.toInt(), 0xFF5B6066.toInt(), 0xFF6D8399.toInt(), 0xFF689ACC.toInt(), 0xFF4FA6FF.toInt()),
@@ -925,6 +929,15 @@ object AppGridPrefs {
         listOf(0xFF48B272.toInt(), 0xFFFB122C.toInt(), 0xFFA74DC6.toInt(), 0xFF3794EA.toInt(), 0xFF9A3F38.toInt()),
         listOf(0xFF29DC72.toInt(), 0xFF5E0A90.toInt(), 0xFFE4B9E4.toInt(), 0xFF376397.toInt(), 0xFF8CEC25.toInt()),
         listOf(0xFFA531FC.toInt(), 0xFFCC770E.toInt(), 0xFF57EF9C.toInt(), 0xFFF1C107.toInt(), 0xFFDD0A93.toInt()),
+        listOf(0xFF2A0081.toInt(), 0xFFB7E7FC.toInt(), 0xFFFFD3F0.toInt(), 0xFFF5C700.toInt(), 0xFFBA1650.toInt()),
+        listOf(0xFF9F7D1C.toInt(), 0xFF1C399E.toInt(), 0xFF5E5029.toInt(), 0xFF262D49.toInt(), 0xFF332F23.toInt()),
+        listOf(0xFF5E1411.toInt(), 0xFF11135E.toInt(), 0xFF115E2C.toInt(), 0xFF5E4F11.toInt(), 0xFFB35F5C.toInt()),
+        listOf(0xFF1B7953.toInt(), 0xFF1A781E.toInt(), 0xFF78451A.toInt(), 0xFF782A1A.toInt(), 0xFF71CDA8.toInt()),
+        listOf(0xFFCBCCE2.toInt(), 0xFFCCD9E3.toInt(), 0xFFE3E3CC.toInt(), 0xFFE3DECC.toInt(), 0xFF50548E.toInt()),
+        listOf(0xFF3D55A3.toInt(), 0xFF3C8AA3.toInt(), 0xFFA39C3C.toInt(), 0xFFA3873C.toInt(), 0xFF373C4E.toInt()),
+        listOf(0xFF373C4E.toInt(), 0xFF373C4E.toInt(), 0xFF373C4E.toInt()),
+        listOf(0xFFB47842.toInt(), 0xFF576669.toInt(), 0xFFD5D8CF.toInt(), 0xFF89B5C0.toInt()),
+        listOf(0xFF051838.toInt(), 0xFF033F94.toInt(), 0xFFAECBDD.toInt(), 0xFFF7F2EC.toInt(), 0xFFEE693E.toInt()),
     )
 
     fun paletteColor(paletteIndex: Int, key: String): Int? =
@@ -956,6 +969,7 @@ object AppGridPrefs {
             metroIcons = p.getBoolean("metro_white_icons", true),
             colors = colors,
             paletteIndex = p.getInt("tile_palette", -1),
+            win8Mode = p.getBoolean("win8_mode", false),
         )
     }
 
@@ -970,6 +984,7 @@ object AppGridPrefs {
             .putBoolean("metro_white_icons", next.metroIcons)
             .putString("app_grid_colors", json)
             .putInt("tile_palette", next.paletteIndex)
+            .putBoolean("win8_mode", next.win8Mode)
             .apply()
         loaded = true
         _state.value = next

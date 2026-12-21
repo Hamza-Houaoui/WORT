@@ -8,6 +8,7 @@ import com.metrowin.launcher.dialer.CallHistoryActivity
 import com.metrowin.launcher.dialer.DialerActivity
 import com.metrowin.launcher.dialer.PeopleActivity
 import com.metrowin.launcher.fdroid.FdroidActivity
+import com.metrowin.launcher.kdeconnect.KdeConnectActivity
 import com.metrowin.launcher.mail.MailActivity
 import com.metrowin.launcher.music.NowPlayingActivity
 import com.metrowin.launcher.news.NewsActivity
@@ -35,6 +36,7 @@ object MiniApps {
         "calendar" to CalendarActivity::class.java,
         "wallet" to WalletActivity::class.java,
         "fdroid" to FdroidActivity::class.java,
+        "kdeconnect" to KdeConnectActivity::class.java,
         "photohub" to PhotosActivity::class.java,
         "musichub" to MusicActivity::class.java,
         "nowplaying" to NowPlayingActivity::class.java,

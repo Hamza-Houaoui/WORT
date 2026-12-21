@@ -73,7 +73,11 @@ internal val SCAN_FRAME = 260.dp
 internal val SWATCH = 48.dp
 internal const val SEARCH_LIMIT = 60
 
-internal fun cardColor(index: Int): Color? = MetroAccents.getOrNull(index - 1)
+internal fun cardColor(index: Int): Color? = when {
+    index == 0 -> null
+    (index ushr 24) != 0 -> Color(index)
+    else -> MetroAccents.getOrNull(index - 1)
+}
 
 /** The accent colour (as its number, 1 up) nearest to [rgb]: for a pass that asks for a colour of its own. */
 internal fun nearestAccent(rgb: Int): Int {
@@ -84,6 +88,10 @@ internal fun nearestAccent(rgb: Int): Int {
 internal fun kindName(kind: CardKind) = when (kind) {
     CardKind.Loyalty -> R.string.wal_kind_loyalty
     CardKind.Ticket -> R.string.wal_kind_ticket
+    CardKind.Bank -> R.string.wal_kind_bank
+    CardKind.Id -> R.string.wal_kind_id
+    CardKind.DriverLicense -> R.string.wal_kind_driver
+    CardKind.Document -> R.string.wal_kind_document
     CardKind.Other -> R.string.wal_kind_other
 }
 

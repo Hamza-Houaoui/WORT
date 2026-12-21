@@ -1,5 +1,7 @@
 package com.metrowin.launcher.wallet
 
+import androidx.compose.ui.graphics.asImageBitmap
+
 import com.metrowin.launcher.ui.components.MarkIcon
 import com.metrowin.launcher.ui.mini.miniPageSide
 import androidx.compose.animation.core.RepeatMode
@@ -94,9 +96,8 @@ internal fun CardList(
     onOpen: (Card) -> Unit, onNew: () -> Unit, onExport: () -> Unit, onImport: () -> Unit, onOptions: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     // One page of the pivot for all the cards and one for each kind.
-    val kinds = listOf<CardKind?>(null) + CardKind.entries
-    val pager = rememberPagerState { kinds.size }
     val style = LocalStyle.current
     val grid = prefs.grid.on
     // The strips of a stack only in the look of Windows Phone and not in a grid.
@@ -110,31 +111,28 @@ internal fun CardList(
         },
     )
     MiniFrame {
-        PivotHeader(kinds.map { stringResource(if (it == null) R.string.notes_all else kindName(it)) }, pager, Modifier.padding(start = 24.dp, top = 12.dp, bottom = 8.dp))
         Column(Modifier.weight(1f)) {
             if (unreadable) PageNote(stringResource(R.string.wal_unreadable), Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("wal:unreadable"))
-            MetroTextField(query, { query = it.take(SEARCH_LIMIT) }, stringResource(R.string.wal_search), Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("wal:search"))
-            HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                val kind = kinds[page]
-                // Sorted and filtered once for a change of the cards, the search or the order, not at every redraw.
-                val rows = remember(cards, query, kind, prefs.sort) { Wallet.sorted(cards.orEmpty().filter { (kind == null || it.kind == kind) && Wallet.matches(it, query) }, prefs.sort) }
-                val lines = remember(rows, grid, prefs.group.on, kind) { entries(rows, prefs.group.on && kind == null && !grid) }
-                Column(Modifier.fillMaxSize().miniPageSide()) {
-                    when {
-                        cards == null -> Skeleton(prefs.motion.on)
-                        rows.isEmpty() -> EmptyState(query.isBlank(), onNew)
-                        grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().padding(top = 8.dp).testTag("wal:list"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(rows, key = { it.id }) { card -> WalletTile(card, today, stacked = false, whole = true, index = 0, prefs = prefs, height = CARD_HEIGHT) { onOpen(card) } }
-                        }
-                        else -> {
-                            // The cards are stacked: each shows the strip with its name, as if the next one lay over it; the last one is whole. Touching a strip opens that card.
-                            val listState = rememberLazyListState()
-                            LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp).scrollIndicator(listState).testTag("wal:list"), state = listState, verticalArrangement = Arrangement.spacedBy(if (stacked) 0.dp else 8.dp)) {
-                                itemsIndexed(lines, key = { _, line -> line.key }) { index, line ->
-                                    when (line) {
-                                        is Entry.Header -> MetroText(stringResource(kindName(line.kind)), size = 16.sp, weight = FontWeight.SemiBold, color = LocalMetroColors.current.subtle, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-                                        is Entry.Item -> WalletTile(line.card, today, stacked, whole = lines.getOrNull(index + 1) !is Entry.Item, index = index, prefs = prefs) { onOpen(line.card) }
-                                    }
+            if (showSearch) {
+                MetroTextField(query, { query = it.take(SEARCH_LIMIT) }, stringResource(R.string.wal_search), Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("wal:search"))
+            }
+            val rows = remember(cards, query, prefs.sort) { Wallet.sorted(cards.orEmpty().filter { Wallet.matches(it, query) }, prefs.sort) }
+            val lines = remember(rows, grid, prefs.group.on) { entries(rows, prefs.group.on && !grid) }
+            Column(Modifier.fillMaxSize().miniPageSide()) {
+                when {
+                    cards == null -> Skeleton(prefs.motion.on)
+                    rows.isEmpty() -> EmptyState(query.isBlank(), onNew)
+                    grid -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().padding(top = 8.dp).testTag("wal:list"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(rows, key = { it.id }) { card -> WalletTile(card, today, stacked = false, whole = true, index = 0, prefs = prefs, height = CARD_HEIGHT) { onOpen(card) } }
+                    }
+                    else -> {
+                        // The cards are stacked: each shows the strip with its name, as if the next one lay over it; the last one is whole. Touching a strip opens that card.
+                        val listState = rememberLazyListState()
+                        LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp).scrollIndicator(listState).testTag("wal:list"), state = listState, verticalArrangement = Arrangement.spacedBy(if (stacked) 0.dp else 8.dp)) {
+                            itemsIndexed(lines, key = { _, line -> line.key }) { index, line ->
+                                when (line) {
+                                    is Entry.Header -> MetroText(stringResource(kindName(line.kind)), size = 16.sp, weight = FontWeight.SemiBold, color = LocalMetroColors.current.subtle, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                                    is Entry.Item -> WalletTile(line.card, today, stacked, whole = lines.getOrNull(index + 1) !is Entry.Item, index = index, prefs = prefs) { onOpen(line.card) }
                                 }
                             }
                         }
@@ -145,6 +143,10 @@ internal fun CardList(
         AppBar(
             listOf(
                 AppBarItem(Mark.Add, stringResource(R.string.notes_new), onNew),
+                AppBarItem(Mark.Search, stringResource(R.string.wal_search)) {
+                    showSearch = !showSearch
+                    if (!showSearch) query = ""
+                },
                 AppBarItem(Mark.Upload, stringResource(R.string.notes_backup), onExport).icon(Mark.Up),
                 AppBarItem(Mark.Download, stringResource(R.string.notes_restore), onImport).icon(Mark.Down),
             ),
@@ -211,18 +213,39 @@ internal fun WalletTile(
     ) {
         Column(Modifier.fillMaxWidth().heightIn(min = if (stacked) CARD_STRIP else TILE_HEIGHT).padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
             MetroText(card.name.ifBlank { " " }, size = if (stacked) 22.sp else 24.sp, color = ink, maxLines = if (stacked) 1 else 2)
-            val sub = when {
-                left == null -> stringResource(kindName(card.kind))
-                left < 0 -> stringResource(if (prefs.expiry.on) R.string.wal_expired_label else R.string.wal_expired)
-                state == ExpiryState.Soon -> pluralStringResource(R.plurals.wal_days_left, left.toInt(), left.toInt())
-                else -> stringResource(R.string.wal_expires, LocalDate.ofEpochDay(card.expiry).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
+            val sub = when (card.kind) {
+                CardKind.Bank -> card.code.filter { it.isDigit() }.takeLast(4).takeIf { it.isNotEmpty() }?.let { "•••• $it" }.orEmpty()
+                CardKind.Id, CardKind.DriverLicense, CardKind.Document -> card.subType.ifBlank { card.licenseClasses }
+                else -> ""
             }
-            MetroText(sub, size = 14.sp, weight = if (state == ExpiryState.Soon) FontWeight.SemiBold else FontWeight.Normal, color = ink.copy(alpha = if (state == ExpiryState.Soon) 1f else 0.85f), maxLines = 1)
+            if (sub.isNotBlank()) {
+                MetroText(sub, size = 14.sp, color = ink.copy(alpha = 0.85f), maxLines = 1)
+            }
         }
-        if (card.favorite) MarkIcon(Mark.StarFill, 16.dp, color = ink, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
-        // A dot on a card used in the last week, when the wallet is asked to remember.
-        if (prefs.history.on && card.lastUsed > 0 && System.currentTimeMillis() - card.lastUsed < RECENT_MS) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(ink.copy(alpha = 0.85f)))
+        val logoBmp by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, card.logoPath) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WalletMedia.loadBitmap(card.logoPath) }
+        }
+        if (logoBmp != null) {
+            androidx.compose.foundation.Image(
+                logoBmp!!.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(36.dp, 24.dp),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            )
+        } else if (card.favorite) {
+            MarkIcon(Mark.StarFill, 16.dp, color = ink, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
+        if (card.kind == CardKind.Bank) {
+            val brand = card.subType.ifBlank { Wallet.detectBankBrand(card.code) }
+            if (brand.isNotBlank()) {
+                MetroText(
+                    brand.uppercase(),
+                    size = 13.sp,
+                    weight = FontWeight.Bold,
+                    color = ink.copy(alpha = 0.9f),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }

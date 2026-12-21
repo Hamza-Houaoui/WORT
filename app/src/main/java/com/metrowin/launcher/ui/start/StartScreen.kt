@@ -297,6 +297,7 @@ fun StartScreen(
     /** The photo is drawn by the caller, behind the pages (see [StartBackdrop]): the tiles still know there is one. */
     photoBehind: Boolean = false,
 ) {
+    val paletteIndex = com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState().value.paletteIndex
     val currentActions by rememberUpdatedState(actions)
     val area = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val window = if (background != null && photoInside) remember(background, scrollState, parallax, framing, photoFit) { PhotoWindow(background, scrollState, parallax, framing, photoFit, area) } else null
@@ -324,7 +325,7 @@ fun StartScreen(
             header?.invoke()
             TileGridView(
                 cells, live, badges, peeks, columns, background != null,
-                enterToken, exitRequest, editingKey, scrollState, actions, readOnly || locked, pickedKeys, showGroups, free, bottomRoom,
+                enterToken, exitRequest, editingKey, scrollState, actions, readOnly || locked, pickedKeys, showGroups, free, bottomRoom, paletteIndex,
             )
             Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), contentAlignment = Alignment.CenterEnd) {
                 if (!readOnly) when (appsHint) {
@@ -431,6 +432,7 @@ private fun TileGridView(
     showGroups: Boolean,
     free: Boolean,
     bottomRoom: Dp,
+    paletteIndex: Int,
 ) {
     val density = LocalDensity.current
     val style = LocalStyle.current
@@ -737,6 +739,7 @@ private fun TileGridView(
                         press = press,
                         fresh = newTop in 1..2 && cell.isTopLevel && cell.key !in known,
                         onRemoved = { ghost -> ghosts = ghosts + ghost },
+                        paletteIndex = paletteIndex,
                     )
                 }
             }
@@ -883,6 +886,8 @@ private fun PositionedTile(
     fresh: Boolean = false,
     /** Called when the tile leaves because its remove button was pressed, to shrink it away where it stood. */
     onRemoved: (FolderGhost) -> Unit = {},
+    /** The palette chosen for the app grid and tiles, read once by the screen. */
+    paletteIndex: Int,
 ) {
     val density = LocalDensity.current
     val reduced = LocalReduceMotion.current
@@ -1022,11 +1027,16 @@ private fun PositionedTile(
     }
     // An info tile that follows what it says (a low battery, rain, the night) takes the colour of that, unless the user gave it one.
     val infoTint = if (ownColor == 0 && cell is AppCell && cell.item.data is TileData.Info) InfoTileState.tint(cell.item.id) else null
-    val paletteIndex = com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState().value.paletteIndex
+    val appIconModeColor = if (ownColor == 0 && paletteIndex == com.metrowin.launcher.data.AppGridPrefs.PALETTE_APP_ICON && cell is AppCell && cell.item.glyph == null) {
+        com.metrowin.launcher.ui.components.rememberOriginalIconColor(cell.item)
+    } else {
+        null
+    }
     val paletteTint = if (ownColor == 0) com.metrowin.launcher.data.AppGridPrefs.paletteColor(paletteIndex, cell.key) else null
     val tileColor = when {
         ownColor != 0 -> Color(ownColor)
         infoTint != null -> Color(infoTint)
+        appIconModeColor != null -> appIconModeColor
         paletteTint != null -> Color(paletteTint)
         iconColor != null -> iconColor
         // A window onto the photo: nothing of its own (the photo brings its own light shade).
@@ -1124,11 +1134,11 @@ private fun PositionedTile(
             LocalTileNear provides near,
             LocalMetroColors provides colors.onTile(
                 when {
-                    // Palette colors and Modern Droid pale tiles adapt ink automatically for crisp contrast.
-                    paletteTint != null -> ColorMath.inkOn(tileColor.copy(alpha = 1f))
-                    ownColor != 0 || iconColor != null -> if (LocalStyle.current.kind == ThemeStyle.Droid) ColorMath.inkOn(tileColor.copy(alpha = 1f)) else TileWhite
+                    // Any solid tile (palette, app-icon color, custom, info, icon-derived, or Classic/Glass accent) adapts ink for crisp contrast.
+                    paletteTint != null || appIconModeColor != null || ownColor != 0 || iconColor != null || infoTint != null -> ColorMath.inkOn(tileColor.copy(alpha = 1f))
                     transparent -> colors.tileContent
-                    else -> colors.tileInk(index)
+                    LocalStyle.current.kind == ThemeStyle.Droid -> colors.tileInk(index)
+                    else -> ColorMath.inkOn(tileColor.copy(alpha = 1f))
                 },
             ),
         ) {

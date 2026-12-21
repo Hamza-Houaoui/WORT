@@ -3,6 +3,7 @@ package com.metrowin.launcher.wallet
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -46,6 +47,14 @@ class WalletPrefs(private val prefs: SharedPreferences) {
     fun nextSort() {
         sort = SortMode.entries[(sort.ordinal + 1) % SortMode.entries.size]
         prefs.edit { putString("sort", sort.name) }
+    }
+
+    var accentArgb by mutableIntStateOf(prefs.getInt("accent_argb", 0))
+        private set
+
+    fun setAccent(argb: Int) {
+        accentArgb = argb
+        prefs.edit { putInt("accent_argb", argb) }
     }
 
     companion object {

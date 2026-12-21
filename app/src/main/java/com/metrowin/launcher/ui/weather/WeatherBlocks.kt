@@ -15,8 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
@@ -33,6 +36,9 @@ import com.metrowin.launcher.data.MoonPhase
 import com.metrowin.launcher.data.OpenMeteo
 import com.metrowin.launcher.data.RainOutlook
 import com.metrowin.launcher.data.WeatherBlock
+import com.metrowin.launcher.data.WeatherCondition
+import kotlin.math.cos
+import kotlin.math.sin
 import com.metrowin.launcher.data.WeatherData
 import com.metrowin.launcher.ui.components.MetroText
 import com.metrowin.launcher.ui.theme.LocalAccent
@@ -147,6 +153,117 @@ internal fun AirBlock(air: AirQuality, showAir: Boolean, showPollen: Boolean) {
                     MetroText(name, size = MetroType.Lead, modifier = Modifier.weight(1f))
                     MetroText("${pollenLevels[OpenMeteo.pollenLevel(grains)]} · $grains", size = MetroType.Body, weight = FontWeight.Normal, color = colors.subtle, maxLines = 1)
                 }
+            }
+        }
+    }
+}
+
+/** Crisp Windows Phone Metro outline weather icon matching the classic Nokia Lumia Weather look. */
+@Composable
+internal fun MetroWeatherIcon(
+    condition: WeatherCondition,
+    modifier: Modifier = Modifier,
+    isDay: Boolean = true,
+    tint: Color = LocalMetroColors.current.foreground,
+) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = (w * 0.085f).coerceAtLeast(2f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        fun drawSun(cx: Float, cy: Float, r: Float) {
+            drawCircle(tint, radius = r * 0.48f, center = Offset(cx, cy), style = stroke)
+            val inner = r * 0.72f
+            val outer = r * 0.98f
+            for (i in 0 until 8) {
+                val a = (i * Math.PI / 4.0)
+                drawLine(
+                    tint,
+                    start = Offset(cx + (inner * cos(a)).toFloat(), cy + (inner * sin(a)).toFloat()),
+                    end = Offset(cx + (outer * cos(a)).toFloat(), cy + (outer * sin(a)).toFloat()),
+                    strokeWidth = stroke.width,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+
+        fun drawCloud(left: Float, top: Float, cw: Float, ch: Float) {
+            val path = Path().apply {
+                val baseY = top + ch
+                moveTo(left + cw * 0.24f, baseY)
+                lineTo(left + cw * 0.78f, baseY)
+                cubicTo(left + cw * 0.96f, baseY, left + cw, top + ch * 0.68f, left + cw * 0.88f, top + ch * 0.54f)
+                cubicTo(left + cw * 0.84f, top + ch * 0.42f, left + cw * 0.72f, top + ch * 0.40f, left + cw * 0.66f, top + ch * 0.42f)
+                cubicTo(left + cw * 0.62f, top + ch * 0.14f, left + cw * 0.32f, top + ch * 0.08f, left + cw * 0.24f, top + ch * 0.36f)
+                cubicTo(left + cw * 0.04f, top + ch * 0.40f, left + cw * 0.02f, baseY, left + cw * 0.24f, baseY)
+                close()
+            }
+            drawPath(path, tint, style = stroke)
+        }
+
+        fun drawDrop(cx: Float, topY: Float, r: Float) {
+            val p = Path().apply {
+                moveTo(cx, topY)
+                lineTo(cx + r * 0.85f, topY + r * 1.4f)
+                cubicTo(cx + r, topY + r * 2.1f, cx - r, topY + r * 2.1f, cx - r * 0.85f, topY + r * 1.4f)
+                close()
+            }
+            drawPath(p, tint)
+        }
+
+        when (condition) {
+            WeatherCondition.Clear -> {
+                if (isDay) {
+                    drawSun(w * 0.5f, h * 0.5f, w * 0.42f)
+                } else {
+                    val p = Path().apply {
+                        arcTo(
+                            androidx.compose.ui.geometry.Rect(w * 0.2f, h * 0.18f, w * 0.82f, h * 0.82f),
+                            startAngleDegrees = -60f,
+                            sweepAngleDegrees = 240f,
+                            forceMoveTo = false,
+                        )
+                        cubicTo(w * 0.38f, h * 0.65f, w * 0.42f, h * 0.32f, w * 0.66f, h * 0.22f)
+                    }
+                    drawPath(p, tint, style = stroke)
+                }
+            }
+            WeatherCondition.PartlyCloudy -> {
+                if (isDay) drawSun(w * 0.66f, h * 0.34f, w * 0.24f)
+                drawCloud(w * 0.10f, h * 0.30f, w * 0.72f, h * 0.48f)
+            }
+            WeatherCondition.Cloudy -> {
+                drawCloud(w * 0.26f, h * 0.20f, w * 0.64f, h * 0.42f)
+                drawCloud(w * 0.08f, h * 0.36f, w * 0.70f, h * 0.46f)
+            }
+            WeatherCondition.Fog -> {
+                drawCloud(w * 0.12f, h * 0.18f, w * 0.76f, h * 0.46f)
+                drawLine(tint, Offset(w * 0.18f, h * 0.76f), Offset(w * 0.82f, h * 0.76f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.26f, h * 0.89f), Offset(w * 0.74f, h * 0.89f), stroke.width, StrokeCap.Round)
+            }
+            WeatherCondition.Drizzle, WeatherCondition.Rain, WeatherCondition.Showers -> {
+                drawCloud(w * 0.12f, h * 0.14f, w * 0.76f, h * 0.48f)
+                val dropR = w * 0.075f
+                drawDrop(w * 0.34f, h * 0.68f, dropR)
+                drawDrop(w * 0.56f, h * 0.72f, dropR)
+                if (condition != WeatherCondition.Drizzle) drawDrop(w * 0.44f, h * 0.80f, dropR * 0.85f)
+            }
+            WeatherCondition.Snow -> {
+                drawCloud(w * 0.12f, h * 0.14f, w * 0.76f, h * 0.48f)
+                val r = w * 0.055f
+                drawCircle(tint, r, Offset(w * 0.34f, h * 0.76f))
+                drawCircle(tint, r, Offset(w * 0.50f, h * 0.84f))
+                drawCircle(tint, r, Offset(w * 0.66f, h * 0.76f))
+            }
+            WeatherCondition.Thunderstorm -> {
+                drawCloud(w * 0.12f, h * 0.12f, w * 0.76f, h * 0.46f)
+                val bolt = Path().apply {
+                    moveTo(w * 0.54f, h * 0.60f)
+                    lineTo(w * 0.40f, h * 0.76f)
+                    lineTo(w * 0.52f, h * 0.76f)
+                    lineTo(w * 0.42f, h * 0.94f)
+                }
+                drawPath(bolt, tint, style = stroke)
             }
         }
     }

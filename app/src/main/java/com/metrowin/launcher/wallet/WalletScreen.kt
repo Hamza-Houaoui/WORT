@@ -7,7 +7,36 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
+import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
+import com.metrowin.launcher.ui.components.MetroText
+import com.metrowin.launcher.ui.components.MetroType
+import com.metrowin.launcher.ui.components.PivotHeader
+import com.metrowin.launcher.ui.components.Spacing
+import com.metrowin.launcher.ui.mini.MiniFrame
+import com.metrowin.launcher.ui.theme.LocalAccent
+import com.metrowin.launcher.ui.theme.MetroAccents
+import com.metrowin.launcher.ui.components.topBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import com.metrowin.launcher.R
 import com.metrowin.launcher.data.readAtMost
 import com.metrowin.launcher.ui.actioncenter.MetroToast
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.metrowin.launcher.ui.components.MetroButton
 import com.metrowin.launcher.ui.components.MetroToggle
 import com.metrowin.launcher.ui.components.DialogFrame
@@ -47,14 +77,24 @@ private const val UNLOCK_MS = 60_000L
 private class ExportJob(val cards: List<Card>, val passphrase: String?)
 
 @Composable
-fun WalletScreen() {
+fun WalletScreen(
+    sharedUri: Uri? = null,
+    sharedMime: String = "",
+    onClearShared: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val saver = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO) }
     val vault = remember { WalletVault(context) }
+    val vergiStore = remember { VergiStore(context) }
     val prefs = remember { WalletPrefs(context) }
     val lock = remember { Mutex() }
-    val latest = remember { AtomicReference<List<Card>>(emptyList()) }
+    val pending = remember { AtomicReference<List<(List<Card>) -> List<Card>>>(emptyList()) }
     var cards by remember { mutableStateOf<List<Card>?>(null) }
+    var vergiRecords by remember { mutableStateOf<List<VergiRecord>>(emptyList()) }
+    var vergiContacts by remember { mutableStateOf<List<VergiContact>>(emptyList()) }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) }
+    var prefillContact by remember { mutableStateOf<VergiContact?>(null) }
     var unreadable by remember { mutableStateOf(false) }
     var pageKey by rememberSaveable { mutableStateOf(LIST) }
     var lastUnlock by rememberSaveable { mutableLongStateOf(0L) }
@@ -63,20 +103,68 @@ fun WalletScreen() {
     val today = rememberToday()
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) { vault.load() to vault.unreadable }
-        latest.set(loaded.first)
+        val vergiLoaded = withContext(Dispatchers.IO) { vergiStore.load() }
         cards = loaded.first
+        vergiRecords = vergiLoaded.first
+        vergiContacts = vergiLoaded.second
         unreadable = loaded.second
         if (loaded.second) MetroToast.show(context, R.string.wal_unreadable)
+    }
+    val ecoSyncVersion by com.metrowin.launcher.ecosystem.EcosystemBackup.syncVersion.collectAsState()
+    LaunchedEffect(ecoSyncVersion, pageKey) {
+        if (ecoSyncVersion > 0L) {
+            val vergiLoaded = withContext(Dispatchers.IO) { vergiStore.load() }
+            vergiRecords = vergiLoaded.first
+            vergiContacts = vergiLoaded.second
+            if (pageKey == LIST) {
+                val loaded = withContext(Dispatchers.IO) { vault.load() }
+                cards = loaded
+            }
+        }
+    }
+    LaunchedEffect(sharedUri) {
+        if (sharedUri != null) {
+            pageKey = LIST
+            activeTab = 1
+        }
     }
     val all = cards.orEmpty()
     KeepSecure(prefs.secure.on && pageKey != LIST)
 
-    /** Every change is written, in the order it was made: each write takes the newest list, so an older one never lands on top of a newer. */
-    fun commit(next: List<Card>) {
-        cards = next
-        latest.set(next)
-        scope.launch(Dispatchers.IO) {
-            if (!lock.withLock { vault.save(latest.get()) }) withContext(Dispatchers.Main) { MetroToast.show(context, R.string.wal_save_failed) }
+    /** Every change is applied to the newest saved list, in the order it was made, so a stale draft never overwrites it. */
+    fun commit(stampUpdated: Boolean = true, change: (List<Card>) -> List<Card>) {
+        val prevById = cards.orEmpty().associateBy { it.id }
+        val now = System.currentTimeMillis()
+        val stamped = change(cards.orEmpty()).map { c ->
+            val prev = prevById[c.id]
+            if (stampUpdated && (prev == null || prev != c)) c.copy(updated = now) else c
+        }
+        cards = stamped
+        synchronized(pending) { pending.set(pending.get() + change) }
+        saver.launch {
+            val saved: Boolean? = lock.withLock {
+                val changes = synchronized(pending) { pending.get().also { pending.set(emptyList()) } }
+                if (changes.isEmpty()) return@withLock null
+                val diskLatest = vault.load()
+                val raw = changes.fold(diskLatest) { acc, apply -> apply(acc) }
+                val diskById = diskLatest.associateBy { it.id }
+                val desired = raw.map { c ->
+                    val prior = diskById[c.id]
+                    if (stampUpdated && (prior == null || prior != c)) c.copy(updated = now) else c
+                }
+                val nextIds = desired.map { it.id }.toSet()
+                val removedIds = diskById.keys - nextIds
+                if (removedIds.isNotEmpty()) {
+                    com.metrowin.launcher.ecosystem.SyncTombstones.recordDeleted(context, "wallet", removedIds, now)
+                }
+                if (stampUpdated) {
+                    com.metrowin.launcher.ecosystem.SyncTombstones.clearDeleted(context, "wallet", nextIds)
+                }
+                vault.save(desired)
+            }
+            if (saved == null) return@launch
+            if (saved) runCatching { com.metrowin.launcher.kdeconnect.KdeConnectManager.broadcastEcosystemSync(context) }
+            else withContext(Dispatchers.Main) { MetroToast.show(context, R.string.wal_save_failed) }
         }
     }
 
@@ -86,7 +174,7 @@ fun WalletScreen() {
     fun needsUnlock() = prefs.lock.on && unlockIntent != null && System.currentTimeMillis() - lastUnlock > UNLOCK_MS
 
     fun openNow(id: String) {
-        if (prefs.history.on) commit(all.map { if (it.id == id) it.copy(lastUsed = System.currentTimeMillis(), uses = it.uses + 1) else it })
+        if (prefs.history.on) commit(stampUpdated = false) { list -> list.map { if (it.id == id) it.copy(lastUsed = System.currentTimeMillis(), uses = it.uses + 1) else it } }
         pageKey = "v:$id"
     }
     val unlock = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -142,7 +230,7 @@ fun WalletScreen() {
                     val incoming = result.rgb?.let { rgb -> result.cards.map { it.copy(color = nearestAccent(rgb)) } } ?: result.cards
                     val merged = Wallet.merge(all, incoming)
                     val count = Wallet.accepted(merged, incoming)
-                    commit(merged)
+                    commit { list -> Wallet.merge(list, incoming) }
                     MetroToast.show(context, context.resources.getQuantityString(R.plurals.wal_imported, count, count))
                 }
                 Imported.NeedsPassphrase -> pendingImport = bytes
@@ -165,19 +253,73 @@ fun WalletScreen() {
 
     // --- the pages
     val still = LocalReduceMotion.current || !prefs.motion.on
+    val walletAccent = if (prefs.accentArgb != 0) Color(prefs.accentArgb) else LocalAccent.current
+    CompositionLocalProvider(LocalAccent provides walletAccent) {
     Box(Modifier.background(LocalMetroColors.current.background)) {
         PageSwitch(
             page = pageKey.takeIf { it != LIST },
             onBack = { pageKey = LIST },
             animated = !still,
             list = {
-                CardList(
-                    cards, prefs, today, unreadable && all.isEmpty(), onOpen = ::open,
-                    onNew = { pageKey = "n:${UUID.randomUUID()}" },
-                    onExport = { startExport(all, sealed = false) },
-                    onImport = { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "application/vnd.apple.pkpass")) },
-                    onOptions = { options = true },
-                )
+                val walletPager = rememberPagerState(initialPage = activeTab) { 3 }
+                LaunchedEffect(walletPager.currentPage) { activeTab = walletPager.currentPage }
+                LaunchedEffect(activeTab) {
+                    if (walletPager.currentPage != activeTab) walletPager.animateScrollToPage(activeTab)
+                }
+                Column(Modifier.fillMaxSize()) {
+                    val accent = LocalAccent.current
+                    val tabTitles = listOf("cards", "vergi", "contacts")
+                    PivotHeader(
+                        titles = tabTitles,
+                        pagerState = walletPager,
+                        showTitle = false,
+                        modifier = Modifier.topBarsPadding().padding(start = Spacing.Page, top = 2.dp, bottom = 2.dp),
+                    )
+                    // Animated Windows Phone underline that scales smoothly to the active tab title width.
+                    val barWidths = listOf(88.dp, 86.dp, 138.dp)
+                    val targetW = barWidths.getOrElse(walletPager.currentPage) { 90.dp }
+                    val animW by animateDpAsState(targetW, label = "walletTabLine")
+                    Box(
+                        Modifier
+                            .padding(start = Spacing.Page, bottom = 6.dp)
+                            .width(animW)
+                            .height(3.dp)
+                            .background(accent),
+                    )
+                    HorizontalPager(walletPager, Modifier.weight(1f).fillMaxWidth()) { page ->
+                        when (page) {
+                            0 -> CardList(
+                                cards, prefs, today, unreadable && all.isEmpty(), onOpen = ::open,
+                                onNew = { pageKey = "n:${UUID.randomUUID()}" },
+                                onExport = { startExport(all, sealed = false) },
+                                onImport = { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "application/vnd.apple.pkpass")) },
+                                onOptions = { options = true },
+                            )
+                            1 -> MiniFrame {
+                                VergiRecordsTab(
+                                    store = vergiStore,
+                                    records = vergiRecords,
+                                    contacts = vergiContacts,
+                                    onUpdate = { recs, cons -> vergiRecords = recs; vergiContacts = cons },
+                                    editingPrefill = prefillContact,
+                                    onClearPrefill = { prefillContact = null },
+                                )
+                            }
+                            else -> MiniFrame {
+                                VergiContactsTab(
+                                    store = vergiStore,
+                                    records = vergiRecords,
+                                    contacts = vergiContacts,
+                                    onUpdate = { recs, cons -> vergiRecords = recs; vergiContacts = cons },
+                                    onCreateRecordFor = { c ->
+                                        prefillContact = c
+                                        activeTab = 1
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             },
             detail = { key ->
                 val id = key.drop(2)
@@ -193,14 +335,14 @@ fun WalletScreen() {
                             card, prefs, today, onEdit = { pageKey = "e:${card.id}" },
                             onDelete = {
                                 val index = all.indexOfFirst { it.id == card.id }
-                                commit(all.filter { it.id != card.id }); pageKey = LIST
+                                commit { list -> list.filter { it.id != card.id } }; pageKey = LIST
                                 // The card that was deleted can be brought back while the banner is up.
                                 MetroToast.show(context, context.getString(R.string.wal_deleted), context.getString(R.string.wal_undo)) {
-                                    commit(latest.get().toMutableList().apply { add(index.coerceIn(0, size), card) })
+                                    commit { list -> list.toMutableList().apply { add(index.coerceIn(0, size), card) } }
                                 }
                             },
                             onBack = { pageKey = LIST },
-                            onFavorite = { commit(all.map { if (it.id == card.id) it.copy(favorite = !it.favorite) else it }) },
+                            onFavorite = { commit { list -> list.map { if (it.id == card.id) it.copy(favorite = !it.favorite) else it } } },
                             onExport = { startExport(listOf(card), sealed = true) },
                         )
                     }
@@ -210,7 +352,7 @@ fun WalletScreen() {
                         CardEdit(
                             card, prefs, today,
                             onSave = { saved ->
-                                commit(if (all.any { it.id == saved.id }) all.map { if (it.id == saved.id) saved else it } else all + saved)
+                                commit { list -> if (list.any { it.id == saved.id }) list.map { if (it.id == saved.id) saved else it } else list + saved }
                                 pageKey = "v:${saved.id}"
                             },
                             onCancel = { pageKey = if (existing != null) "v:$id" else LIST },
@@ -224,11 +366,48 @@ fun WalletScreen() {
     askExport?.let { list -> PassphraseDialog(twice = true, onDone = { askExport = null; launchExport(list, it) }, onCancel = { askExport = null }) }
     pendingImport?.let { bytes -> PassphraseDialog(twice = false, onDone = { finishImport(bytes, it) }, onCancel = { pendingImport = null }) }
     if (options) OptionsDialog(prefs) { options = false }
+    if (sharedUri != null) {
+        SharedVergiDialog(
+            store = vergiStore,
+            sharedUri = sharedUri,
+            sharedMime = sharedMime,
+            records = vergiRecords,
+            contacts = vergiContacts,
+            onSaved = { vergiRecords = it },
+            onDismiss = onClearShared,
+        )
+    }
+    }
 }
 
 @Composable
 private fun OptionsDialog(prefs: WalletPrefs, onClose: () -> Unit) {
     DialogFrame(onClose, title = stringResource(R.string.wal_opt_title)) {
+        val colors = LocalMetroColors.current
+        MetroText("accent color", size = MetroType.Note, color = colors.subtle)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+            item {
+                val sel = prefs.accentArgb == 0
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .background(colors.surface)
+                        .border(if (sel) 2.dp else 1.dp, if (sel) colors.foreground else colors.subtle)
+                        .clickable { prefs.setAccent(0) },
+                )
+            }
+            items(MetroAccents) { c ->
+                val argb = c.toArgb()
+                val sel = prefs.accentArgb == argb
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .background(c)
+                        .then(if (sel) Modifier.border(2.dp, colors.foreground) else Modifier)
+                        .clickable { prefs.setAccent(argb) },
+                )
+            }
+        }
         listOf(
             R.string.wal_opt_secure to prefs.secure, R.string.wal_opt_enc_export to prefs.encryptedExport, R.string.wal_opt_lock to prefs.lock,
             R.string.wal_opt_history to prefs.history, R.string.wal_opt_motion to prefs.motion, R.string.wal_opt_expiry to prefs.expiry,

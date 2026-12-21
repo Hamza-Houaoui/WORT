@@ -22,8 +22,8 @@ object Currencies {
 
     /** The currencies the rates cover. */
     val codes: Set<String> = setOf(
-        "AUD", "BGN", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "JPY", "KRW",
-        "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "USD", "ZAR",
+        "AED", "AUD", "BGN", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EGP", "EUR", "GBP", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "JPY", "KRW",
+        "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "RON", "SAR", "SEK", "SGD", "THB", "TND", "TRY", "USD", "UZS", "ZAR",
     )
 
     private val names: Map<String, String> = buildMap {
@@ -48,6 +48,11 @@ object Currencies {
         add("MXN", "peso messicano", "pesos messicani", "mexican peso", "mexican pesos")
         add("THB", "baht")
         add("ILS", "shekel", "sheqel")
+        add("TND", "tunisian dinar", "dinar", "dinar tunisien", "dinars")
+        add("UZS", "som", "uzbekistan som", "uzbekistani som")
+        add("AED", "dirham", "uae dirham", "emirati dirham")
+        add("SAR", "riyal", "saudi riyal")
+        add("EGP", "egyptian pound")
     }
 
     private val SYMBOLS = mapOf('€' to " eur ", '$' to " usd ", '£' to " gbp ", '¥' to " jpy ")
@@ -123,6 +128,8 @@ object Currencies {
 
     const val RATES_URL = "https://api.frankfurter.dev/v1/latest?base=EUR"
     const val HOST = "api.frankfurter.dev"
+    const val EXTRA_RATES_URL = "https://open.er-api.com/v6/latest/EUR"
+    const val EXTRA_HOST = "open.er-api.com"
 
     /** Rates fetched less than this long ago are used without asking again. */
     const val MAX_AGE_MS = CalcLimits.RATES_TTL_MS
@@ -141,13 +148,44 @@ class CurrencyRepository(context: Context) {
 
     /** Blocking, call it off the main thread. The new rates (and they are kept), or null when there is no connection. */
     fun fetch(now: Long): Currencies.Rates? {
-        val json = SafeHttp.get(Currencies.RATES_URL, setOf(Currencies.HOST), cached = true) ?: return null
-        val rates = Currencies.parseRates(json, now) ?: return null
+        val primaryRaw = SafeHttp.get(Currencies.RATES_URL, setOf(Currencies.HOST), cached = true)
+        val extraRaw = SafeHttp.get(Currencies.EXTRA_RATES_URL, setOf(Currencies.EXTRA_HOST), cached = true)
+        val mergedJson = mergeRatesJson(primaryRaw, extraRaw) ?: return null
+        val rates = Currencies.parseRates(mergedJson, now) ?: return null
         prefs.edit {
-            putString(KEY_RATES, json)
+            putString(KEY_RATES, mergedJson)
             putLong(KEY_FETCHED, now)
         }
         return rates
+    }
+
+    private fun mergeRatesJson(primaryRaw: String?, extraRaw: String?): String? {
+        val primary = primaryRaw?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.optString("base") == "EUR" }
+        val extra = extraRaw?.let { runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.optString("base_code") == "EUR" }
+        if (primary == null && extra == null) return null
+
+        val outRates = JSONObject()
+        val extraRates = extra?.optJSONObject("rates")
+        if (extraRates != null) {
+            extraRates.keys().forEach { k ->
+                val v = extraRates.optDouble(k, Double.NaN)
+                if (v.isFinite() && v > 0) outRates.put(k, v)
+            }
+        }
+        val primaryRates = primary?.optJSONObject("rates")
+        if (primaryRates != null) {
+            primaryRates.keys().forEach { k ->
+                val v = primaryRates.optDouble(k, Double.NaN)
+                if (v.isFinite() && v > 0) outRates.put(k, v)
+            }
+        }
+        val date = primary?.optString("date")?.takeIf { it.isNotBlank() }
+            ?: extra?.optString("time_last_update_utc")?.take(16).orEmpty()
+        return JSONObject()
+            .put("base", "EUR")
+            .put("date", date)
+            .put("rates", outRates)
+            .toString()
     }
 
     private companion object {

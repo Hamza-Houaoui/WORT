@@ -121,11 +121,18 @@ fun PeopleScreen() {
     var callTick by remember { mutableIntStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(allowed) { if (allowed) PeopleRepo.contactChanges(context).collect { contactTick++ } }
     androidx.compose.runtime.LaunchedEffect(calls) { if (calls) PeopleRepo.callChanges(context).collect { callTick++ } }
-    // Coming back from the contacts app (or any app) shows what changed there, even where the phone sent no notice.
+    // Rely on contactChanges() for contact updates instead of re-reading 30k+ contacts on every ON_RESUME; still refresh tiny call log.
     var started by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (started) { contactTick++; callTick++ } else started = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (started) { callTick++ } else started = true }
     val snapshot by produceState<PeopleSnapshot?>(PeopleRepo.cached, allowed, contactTick) {
-        value = if (allowed) withContext(Dispatchers.IO) { PeopleRepo.read(context) } else PeopleSnapshot.Empty
+        if (!allowed) {
+            value = PeopleSnapshot.Empty
+        } else {
+            if (value == null) {
+                value = withContext(Dispatchers.IO) { PeopleRepo.readFast(context) }
+            }
+            value = withContext(Dispatchers.IO) { PeopleRepo.read(context) }
+        }
     }
     val recent by produceState<List<RecentCall>>(emptyList(), calls, callTick) { value = if (calls) withContext(Dispatchers.IO) { PeopleReader(context).recentCalls() } else emptyList() }
     val news by NotificationHub.entries.collectAsState()
@@ -191,7 +198,7 @@ fun PeopleScreen() {
         }
         quick?.let { QuickSheet(it, prefs, onOpen = { p -> quick = null; open(p) }, onClose = { quick = null }) }
         if (options) OptionsSheet(prefs, pager.currentPage.let { pages[it] }) { options = false }
-        if (dupes) DuplicatesSheet(snapshot?.people.orEmpty(), onOpen = { p -> dupes = false; open(p) }) { dupes = false }
+        if (dupes) DuplicatesSheet(snapshot?.people.orEmpty(), snapshot?.googleAccounts.orEmpty(), onOpen = { p -> dupes = false; open(p) }) { dupes = false }
     }
 }
 
@@ -211,29 +218,65 @@ private fun AllPage(
     val side = pageSide(24.dp)
     val colors = LocalMetroColors.current
     var group by rememberSaveable { mutableStateOf<Long?>(null) }
-    val present = remember(snapshot) { ContactSource.entries.filter { s -> snapshot.people.any { ContactSource.has(it.sources, s) } } }
+    var pickGoogle by remember { mutableStateOf(false) }
     val mask = prefs.sources
-    val shown = remember(snapshot, query, mask, group) {
-        snapshot.people.filter { p -> (present.size < 2 || p.sources and mask != 0) && (group == null || group in p.groups) && PeopleBook.matches(p, query) }
+    val hiddenGoogle = prefs.hiddenGoogleAccounts
+    val computed by produceState<Triple<List<ContactSource>, List<Person>, List<Pair<String, List<Person>>>>?>(null, snapshot, query, mask, group, hiddenGoogle) {
+        value = withContext(Dispatchers.Default) {
+            val pres = ContactSource.entries.filter { s -> snapshot.people.any { ContactSource.has(it.sources, s) } }
+            val filtered = snapshot.people.filter { p ->
+                val sourceOk = pres.size < 2 || p.sources and mask != 0
+                val googleOk = if (p.googleAccounts.isEmpty()) {
+                    true
+                } else {
+                    val anyVisibleGoogle = p.googleAccounts.any { it !in hiddenGoogle }
+                    val nonGoogleMask = mask and ContactSource.Google.bit.inv()
+                    val hasOtherEnabledSource = (p.sources and nonGoogleMask) != 0
+                    anyVisibleGoogle || hasOtherEnabledSource
+                }
+                sourceOk && googleOk && (group == null || group in p.groups) && PeopleBook.matches(p, query)
+            }
+            val grp = PeopleBook.grouped(filtered)
+            Triple(pres, filtered, grp)
+        }
     }
-    val groups = remember(shown) { PeopleBook.grouped(shown) }
+    if (computed == null) return SkeletonRows()
+    val (present, shown, groups) = computed!!
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var jump by remember { mutableStateOf(false) }
     val showHint = !prefs.hintSeen && snapshot.people.isNotEmpty()
     val groupChips = prefs.groupChips && snapshot.groups.isNotEmpty()
-    val chips = present.size > 1 || groupChips
+    val chips = present.size > 1 || snapshot.googleAccounts.size > 1 || groupChips
     val lead = 1 + (if (chips) 1 else 0) + (if (showHint) 1 else 0)
     // Where each letter starts in the list: the rows above the people, then for each letter its header and its people.
     val starts = remember(groups, lead) { var at = lead; groups.associate { (letter, list) -> letter to at.also { at += list.size + 1 } } }
-    val dots = prefs.sourceDots && present.size > 1
+    val dots = prefs.sourceDots && (present.size > 1 || snapshot.googleAccounts.size > 1)
     val line = colors.foreground.copy(alpha = 0.12f)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().scrollIndicator(state, colors.subtle.copy(alpha = 0.5f)).testTag("people:all"), state, contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "search") { MetroTextField(query, onQuery, stringResource(R.string.pp_search), Modifier.padding(horizontal = side, vertical = 4.dp).testTag("people:search")) }
             if (chips) item(key = "chips") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = side, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (present.size > 1) present.forEach { s -> PageChip(stringResource(s.label), ContactSource.has(mask, s), "people:source:${s.name}") { prefs.sources = ContactSource.toggle(mask, s) } }
+                    if (present.size > 1 || snapshot.googleAccounts.size > 1) present.forEach { s ->
+                        if (s == ContactSource.Google && snapshot.googleAccounts.size > 1) {
+                            val visibleGoogle = snapshot.googleAccounts.filter { it !in hiddenGoogle }
+                            val googleActive = ContactSource.has(mask, s) && visibleGoogle.isNotEmpty()
+                            val chipLabel = when {
+                                !googleActive -> stringResource(s.label)
+                                visibleGoogle.size == snapshot.googleAccounts.size -> "${stringResource(s.label)} ▾"
+                                visibleGoogle.size == 1 -> "${visibleGoogle[0].substringBefore('@')} ▾"
+                                else -> "${stringResource(s.label)} (${visibleGoogle.size}/${snapshot.googleAccounts.size}) ▾"
+                            }
+                            PageChip(chipLabel, googleActive, "people:source:${s.name}") {
+                                pickGoogle = true
+                            }
+                        } else {
+                            PageChip(stringResource(s.label), ContactSource.has(mask, s), "people:source:${s.name}") {
+                                prefs.sources = ContactSource.toggle(mask, s)
+                            }
+                        }
+                    }
                     if (groupChips) snapshot.groups.forEach { (id, title) -> PageChip(title, group == id, "people:group:$id") { group = if (group == id) null else id } }
                 }
             }
@@ -252,7 +295,7 @@ private fun AllPage(
                     else LetterTile(letter, Modifier.padding(start = side, top = 8.dp, bottom = 4.dp).metroPress(onClick = { jump = true }).semantics { contentDescription = letter }.testTag("people:letter:$letter"))
                 }
                 itemsIndexed(list, key = { _, p -> p.key }) { index, person ->
-                    PersonRow(person, query, prefs, dots, line, side, Modifier.featherIn(index, person.key), onOpen = { onOpen(person) }, onQuick = { onQuick(person) })
+                    PersonRow(person, snapshot.googleAccounts, query, prefs, dots, line, side, Modifier.featherIn(index, person.key), onOpen = { onOpen(person) }, onQuick = { onQuick(person) })
                 }
             }
         }
@@ -265,11 +308,79 @@ private fun AllPage(
                 onDismiss = { jump = false },
             )
         }
+        if (pickGoogle) {
+            GoogleAccountsSheet(
+                accounts = snapshot.googleAccounts,
+                people = snapshot.people,
+                prefs = prefs,
+                onClose = { pickGoogle = false },
+            )
+        }
     }
 }
 
 @Composable
-private fun PersonRow(person: Person, query: String, prefs: PeoplePrefs, dots: Boolean, line: Color, side: androidx.compose.ui.unit.Dp, modifier: Modifier, onOpen: () -> Unit, onQuick: () -> Unit) {
+private fun GoogleAccountsSheet(
+    accounts: List<String>,
+    people: List<Person>,
+    prefs: PeoplePrefs,
+    onClose: () -> Unit,
+) {
+    val colors = LocalMetroColors.current
+    val accent = LocalAccent.current
+    val hidden = prefs.hiddenGoogleAccounts
+    val googleBitOn = ContactSource.has(prefs.sources, ContactSource.Google)
+    val counts = remember(people, accounts) {
+        val map = HashMap<String, Int>()
+        people.forEach { p -> p.googleAccounts.forEach { a -> map[a] = (map[a] ?: 0) + 1 } }
+        map
+    }
+    Sheet(onClose, Modifier.testTag("people:google_accounts")) {
+        MetroText("Google accounts", size = 24.sp, color = accent, modifier = Modifier.padding(bottom = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetroButton("Show all", Modifier.weight(1f)) {
+                prefs.setHiddenGoogleAccounts(emptySet())
+                if (!ContactSource.has(prefs.sources, ContactSource.Google)) {
+                    prefs.sources = prefs.sources or ContactSource.Google.bit
+                }
+            }
+            MetroButton("Hide all", Modifier.weight(1f)) {
+                prefs.setHiddenGoogleAccounts(accounts.toSet())
+            }
+        }
+        accounts.forEach { acct ->
+            val enabled = googleBitOn && acct !in hidden
+            val count = counts[acct] ?: 0
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .metroPress(onClick = {
+                        if (!googleBitOn) {
+                            prefs.sources = prefs.sources or ContactSource.Google.bit
+                            prefs.setHiddenGoogleAccounts(accounts.filter { it != acct }.toSet())
+                        } else {
+                            prefs.toggleGoogleAccount(acct)
+                        }
+                    })
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GoogleLogoMark(16.dp)
+                Box(Modifier.size(9.dp).clip(CircleShape).background(googleAccountColor(acct, accounts)))
+                Column(Modifier.weight(1f)) {
+                    MetroText(acct, size = 16.sp, maxLines = 1, color = if (enabled) colors.foreground else colors.subtle)
+                    MetroText("$count contacts", size = 12.sp, color = colors.subtle, maxLines = 1)
+                }
+                MetroText(if (enabled) "✓" else "—", size = 18.sp, color = if (enabled) accent else colors.subtle)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonRow(person: Person, googleAccounts: List<String>, query: String, prefs: PeoplePrefs, dots: Boolean, line: Color, side: androidx.compose.ui.unit.Dp, modifier: Modifier, onOpen: () -> Unit, onQuick: () -> Unit) {
     val colors = LocalMetroColors.current
     val favourite = person.starred || prefs.isFavourite(person.key)
     val sub = person.org.ifBlank { person.numbers.firstOrNull() ?: person.emails.firstOrNull().orEmpty() }
@@ -283,10 +394,61 @@ private fun PersonRow(person: Person, query: String, prefs: PeoplePrefs, dots: B
             MetroText(person.name, size = 22.sp, maxLines = 2, highlight = query.trim().substringBefore(' '))
             if (sub.isNotBlank()) MetroText(sub, size = 14.sp, weight = FontWeight.Normal, color = colors.subtle, maxLines = 1)
         }
-        if (dots) ContactSource.entries.firstOrNull { ContactSource.has(person.sources, it) }?.let {
-            Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(SOURCE_COLOURS.getValue(it)))
-        }
+        if (dots) PersonSourceBadge(person, googleAccounts, Modifier.padding(start = 8.dp))
         if (favourite) PeopleIcon(PeopleGlyph.Star, 18.dp, Modifier.padding(start = 8.dp), color = LocalAccent.current)
+    }
+}
+
+private val GOOGLE_ACCOUNT_COLOURS = listOf(
+    Color(0xFF22C55E), // green
+    Color(0xFFF59E0B), // amber
+    Color(0xFFA855F7), // purple
+    Color(0xFF06B6D4), // cyan
+    Color(0xFFEC4899), // pink
+    Color(0xFFF97316), // orange
+    Color(0xFF84CC16), // lime
+    Color(0xFFEF4444), // red
+)
+
+private fun googleAccountColor(account: String, allAccounts: List<String>): Color {
+    val idx = allAccounts.indexOf(account).takeIf { it >= 0 } ?: (account.hashCode() and Int.MAX_VALUE)
+    return GOOGLE_ACCOUNT_COLOURS[idx % GOOGLE_ACCOUNT_COLOURS.size]
+}
+
+@Composable
+private fun GoogleLogoMark(size: androidx.compose.ui.unit.Dp = 14.dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.21f
+        val inset = stroke / 2f
+        val arcSize = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke)
+        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+        val style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Butt)
+        // Red (top), Yellow (left), Green (bottom), Blue (right + bar)
+        drawArc(Color(0xFFEA4335), startAngle = 215f, sweepAngle = 100f, useCenter = false, topLeft = topLeft, size = arcSize, style = style)
+        drawArc(Color(0xFFFBBC05), startAngle = 145f, sweepAngle = 70f, useCenter = false, topLeft = topLeft, size = arcSize, style = style)
+        drawArc(Color(0xFF34A853), startAngle = 45f, sweepAngle = 100f, useCenter = false, topLeft = topLeft, size = arcSize, style = style)
+        drawArc(Color(0xFF4285F4), startAngle = -10f, sweepAngle = 55f, useCenter = false, topLeft = topLeft, size = arcSize, style = style)
+        val cy = this.size.height / 2f
+        drawLine(Color(0xFF4285F4), androidx.compose.ui.geometry.Offset(this.size.width * 0.52f, cy), androidx.compose.ui.geometry.Offset(this.size.width - inset * 0.4f, cy), stroke)
+    }
+}
+
+@Composable
+private fun PersonSourceBadge(person: Person, googleAccounts: List<String>, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (person.googleAccounts.isNotEmpty()) {
+            GoogleLogoMark(14.dp)
+            person.googleAccounts.forEach { acct ->
+                Box(Modifier.size(8.dp).clip(CircleShape).background(googleAccountColor(acct, googleAccounts)))
+            }
+            if (ContactSource.has(person.sources, ContactSource.Phone)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(SOURCE_COLOURS.getValue(ContactSource.Phone)))
+            }
+        } else {
+            ContactSource.entries.firstOrNull { ContactSource.has(person.sources, it) }?.let {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(SOURCE_COLOURS.getValue(it)))
+            }
+        }
     }
 }
 
@@ -418,16 +580,66 @@ private fun OptionsSheet(prefs: PeoplePrefs, page: Int, onClose: () -> Unit) {
 
 /** The contacts that may be one person, for the user to join in the contacts app (the hub holds no right to change them). */
 @Composable
-private fun DuplicatesSheet(people: List<Person>, onOpen: (Person) -> Unit, onClose: () -> Unit) {
-    val groups = remember(people) { PeopleBook.duplicates(people) }
+private fun DuplicatesSheet(people: List<Person>, googleAccounts: List<String>, onOpen: (Person) -> Unit, onClose: () -> Unit) {
+    val groups by androidx.compose.runtime.produceState<List<List<Person>>?>(null, people) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { PeopleBook.duplicates(people) }
+    }
     val colors = LocalMetroColors.current
     Sheet(onClose, Modifier.testTag("people:duplicates")) {
         MetroText(stringResource(R.string.pp_duplicates), size = 24.sp, color = LocalAccent.current, modifier = Modifier.padding(bottom = 4.dp))
-        if (groups.isEmpty()) MetroText(stringResource(R.string.pp_no_duplicates), size = 16.sp, color = colors.subtle, maxLines = Int.MAX_VALUE)
-        else MetroText(stringResource(R.string.pp_duplicates_note), size = 14.sp, weight = FontWeight.Normal, color = colors.subtle, maxLines = Int.MAX_VALUE, modifier = Modifier.padding(bottom = 8.dp))
-        groups.forEach { group ->
-            Column(Modifier.padding(bottom = 12.dp)) {
-                group.forEach { p -> MetroText(p.name + (p.numbers.firstOrNull()?.let { " · $it" } ?: ""), size = 18.sp, maxLines = 2, modifier = Modifier.heightIn(min = 40.dp).metroPress(onClick = { onOpen(p) })) }
+        if (googleAccounts.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                googleAccounts.forEach { acct ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        GoogleLogoMark(12.dp)
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(googleAccountColor(acct, googleAccounts)))
+                        MetroText(acct.substringBefore('@'), size = 12.sp, color = colors.subtle, maxLines = 1)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(SOURCE_COLOURS.getValue(ContactSource.Phone)))
+                    MetroText(stringResource(ContactSource.Phone.label), size = 12.sp, color = colors.subtle, maxLines = 1)
+                }
+            }
+        }
+        val ready = groups
+        if (ready == null) {
+            MetroText("…", size = 16.sp, color = colors.subtle)
+        } else if (ready.isEmpty()) {
+            MetroText(stringResource(R.string.pp_no_duplicates), size = 16.sp, color = colors.subtle, maxLines = Int.MAX_VALUE)
+        } else {
+            MetroText(
+                "${ready.size} · " + stringResource(R.string.pp_duplicates_note),
+                size = 14.sp,
+                weight = FontWeight.Normal,
+                color = colors.subtle,
+                maxLines = Int.MAX_VALUE,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                items(ready.size, key = { idx -> idx }) { idx ->
+                    val group = ready[idx]
+                    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                        group.forEach { p ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 40.dp).metroPress(onClick = { onOpen(p) }),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MetroText(
+                                    p.name + (p.numbers.firstOrNull()?.let { " · $it" } ?: ""),
+                                    size = 18.sp,
+                                    maxLines = 2,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                PersonSourceBadge(p, googleAccounts, Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }

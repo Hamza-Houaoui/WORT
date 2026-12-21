@@ -22,4 +22,6 @@
     <string name="apps_grid_hint">Show the app drawer as a grid of icons instead of a list.</string>
     <string name="apps_grid_columns">Columns</string>
     <string name="apps_grid_rows">Rows</string>
+    <string name="stock_kdeconnect">KDE Connect</string>
+    <string name="qa_kde_connect">KDE Connect</string>
 </resources>

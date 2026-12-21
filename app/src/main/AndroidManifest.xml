@@ -55,6 +55,10 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- The screen of a call keeps the proximity lock that turns the screen off against the ear; without it that screen fails to open and Android uses another one. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <permission
+        android:name="com.metrowin.ecosystem.permission.WAKE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.metrowin.ecosystem.permission.WAKE" />
     <!-- The short vibration of a tap, when the launcher's setting for it is on. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Timer and reminders: the notification when they come due, the alarm that wakes it, and setting the alarms again after a reboot. -->
@@ -100,6 +104,7 @@
 
     <!-- Wi-Fi state on the Action Center button. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- Connected and paired devices on the Bluetooth button of the Action Center (Android 12 asks for BLUETOOTH_CONNECT). -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -321,18 +326,41 @@
             android:name=".calculator.CalculatorActivity"
             android:taskAffinity="${applicationId}.mini.calculator"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/stock_calculator"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".ui.weather.WeatherActivity"
+            android:taskAffinity="${applicationId}.mini.weather"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
+            android:exported="true"
+            android:label="@string/weather_page_header"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".notes.NotesActivity"
             android:taskAffinity="${applicationId}.mini.notes"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/stock_notes"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".fdroid.FdroidActivity"
             android:taskAffinity="${applicationId}.mini.fdroid"
@@ -378,6 +406,26 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Native Metro AirDrop / Quick Share: send any file/photo/video/text to paired devices or iPhone/browser. -->
+        <activity
+            android:name=".metrodrop.MetroDropActivity"
+            android:taskAffinity="${applicationId}.mini.metrodrop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
+            android:exported="true"
+            android:label="MetroDrop"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
         <activity
@@ -453,10 +501,25 @@
             android:name=".wallet.WalletActivity"
             android:taskAffinity="${applicationId}.mini.wallet"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/stock_wallet"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".news.NewsActivity"
@@ -526,6 +589,28 @@
         <service android:name=".files.FilesWorkService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- The downloads of the F-Droid mini app go on with the screen closed; it stops itself when none is under way. -->
         <service android:name=".fdroid.FdDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+
+        <activity
+            android:name=".kdeconnect.KdeConnectActivity"
+            android:taskAffinity="${applicationId}.mini.kdeconnect"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|locale|layoutDirection|density"
+            android:exported="true"
+            android:label="@string/stock_kdeconnect"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.metrowin.launcher.action.KDE_CONNECT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".kdeconnect.KdeConnectService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
 
         <!-- The Metro Mail app -->
@@ -651,6 +736,11 @@
             android:authorities="${applicationId}.tiles"
             android:exported="true"
             android:permission="${applicationId}.permission.PUBLISH_TILE" />
+
+        <provider
+            android:name=".ecosystem.EcosystemProvider"
+            android:authorities="${applicationId}.ecosystem"
+            android:exported="true" />
 
         <!-- The Metro lock screen, offered to Android as a screen saver. -->
         <service

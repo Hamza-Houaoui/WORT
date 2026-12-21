@@ -394,4 +394,13 @@ private fun build(glyph: Glyph): Spec = when (glyph) {
         stroke(rect(42f, 14f, 16f, 72f, 8f), "M22 30L32 36", "M20 50H32", "M22 70L32 64", "M78 30L68 36", "M80 50H68", "M78 70L68 64"),
     )
     Glyph.ChargeBypass -> spec(stroke(rect(18f, 26f, 56f, 48f, 5f), "M74 40H82V60H74", "M30 50H62", "M50 38L62 50L50 62"))
+    Glyph.KdeConnect -> spec(
+        stroke(
+            rect(10f, 18f, 56f, 42f, 3f),
+            "M28 70H48",
+            "M38 60V70",
+            rect(58f, 34f, 32f, 52f, 4f),
+            "M70 78H78",
+        ),
+    )
 }

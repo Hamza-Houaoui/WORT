@@ -413,6 +413,9 @@ fun AppListScreen(
     /** Flips such a setting without opening its page. */
     onFlipSetting: (String, Boolean) -> Unit = { _, _ -> },
 ) {
+    val gridCfg by com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState()
+    val paletteIndex = gridCfg.paletteIndex
+    val gridColors = gridCfg.colors
     // The camera hole counts at the top too: with the status bar turned off the bar leaves no room, the hole is still there.
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top)).asPaddingValues()
     // In landscape the camera cutout sits on a side.
@@ -634,9 +637,10 @@ fun AppListScreen(
                     row.item, index, listState, openedAt, exiting, onLaunch, onLongPress,
                     highlight?.takeIf { it.appId == row.item.id && row.group.isEmpty() }, row.group,
                     picked = picked != null && row.item.id in picked,
+                    paletteIndex = paletteIndex, customColors = gridColors,
                 )
                 is ListRow.AppGrid -> AppGridRow(
-                    row.items, cols, gridRowHeight, onLaunch, onLongPress, picked, appColors,
+                    row.items, cols, gridRowHeight, onLaunch, onLongPress, picked, appColors, paletteIndex,
                 )
                 is ListRow.Section -> SectionRow(row.title, if (row.title == R.string.search_section_recent) onClearRecents else null)
                 is ListRow.Contact -> ResultRow(
@@ -751,18 +755,11 @@ private fun AppGridRow(
     onLongPress: (item: AppItem, top: Float, height: Float) -> Unit,
     picked: Set<String>?,
     appColors: Map<String, Int> = emptyMap(),
+    paletteIndex: Int,
 ) {
     val style = LocalStyle.current
     val gap = style.tileGap
     val accent = LocalAccent.current
-    val paletteIndex = com.metrowin.launcher.data.AppGridPrefs.state(androidx.compose.ui.platform.LocalContext.current).collectAsState().value.paletteIndex
-    val ink = LocalMetroColors.current.tileContent
-    val iconSize = when {
-        columns >= 6 -> 28.dp
-        columns == 5 -> 34.dp
-        columns == 4 -> 40.dp
-        else -> 48.dp
-    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = gap),
         horizontalArrangement = Arrangement.spacedBy(gap),
@@ -771,10 +768,17 @@ private fun AppGridRow(
             var top by remember { mutableFloatStateOf(0f) }
             var height by remember { mutableFloatStateOf(0f) }
             val selected = picked != null && entry.item.id in picked
+            val appIconColor = if (appColors[entry.item.id].let { it == null || it == 0 } && paletteIndex == com.metrowin.launcher.data.AppGridPrefs.PALETTE_APP_ICON && entry.item.glyph == null) {
+                com.metrowin.launcher.ui.components.rememberOriginalIconColor(entry.item)
+            } else {
+                null
+            }
             val tileColor = appColors[entry.item.id]?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) }
+                ?: appIconColor
                 ?: com.metrowin.launcher.data.AppGridPrefs.paletteColor(paletteIndex, entry.item.id)?.let { androidx.compose.ui.graphics.Color(it) }
                 ?: accent
-            Box(
+            val tileInk = com.metrowin.launcher.ui.theme.ColorMath.inkOn(tileColor)
+            androidx.compose.foundation.layout.BoxWithConstraints(
                 Modifier
                     .weight(1f)
                     .aspectRatio(1f)
@@ -789,17 +793,23 @@ private fun AppGridRow(
                     )
                     .clip(style.tileShape)
                     .background(tileColor)
-                    .then(if (selected) Modifier.border(2.dp, ink, style.tileShape) else Modifier),
+                    .then(if (selected) Modifier.border(2.dp, tileInk, style.tileShape) else Modifier),
             ) {
-                Box(Modifier.align(Alignment.Center).padding(bottom = 12.dp)) {
-                    AppSquare(entry.item, iconSize)
+                val iconSize = (maxWidth * 0.56f).coerceAtLeast(32.dp)
+                val glyph = entry.item.glyph
+                Box(Modifier.align(Alignment.Center).padding(bottom = 14.dp)) {
+                    if (glyph != null) {
+                        GlyphIcon(glyph, iconSize, color = tileInk)
+                    } else {
+                        com.metrowin.launcher.ui.components.AppIcon(entry.item, iconSize, tint = tileInk)
+                    }
                 }
                 MetroText(
                     entry.item.label,
                     size = if (columns >= 5) 10.sp else 12.sp,
                     weight = FontWeight.Normal,
                     maxLines = 1,
-                    color = if (tileColor != accent) com.metrowin.launcher.ui.theme.ColorMath.inkOn(tileColor) else ink,
+                    color = tileInk,
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
                 )
             }
@@ -939,20 +949,30 @@ private fun SearchRow(
                 drawLine(colors.foreground, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
             }
         } else {
+            com.metrowin.launcher.ui.components.EcosystemStatusCircles(
+                circleSize = 26.dp,
+                activeColor = colors.foreground,
+                interactive = true,
+                modifier = Modifier.padding(end = 6.dp),
+            )
             if (onSelect != null) {
                 val description = stringResource(R.string.menu_select)
                 Box(
                     Modifier.size(48.dp).metroPress(onClick = onSelect).semantics { contentDescription = description }.testTag("search:select"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Two squares, the first one ticked: pick several apps.
+                    // Single square with a checkmark: pick several apps.
                     Canvas(Modifier.size(22.dp)) {
-                        val u = size.width / 8f
-                        val line = 1.4.dp.toPx()
-                        drawRect(colors.foreground, Offset(0f, 0f), androidx.compose.ui.geometry.Size(4.4f * u, 4.4f * u), style = Stroke(line))
-                        drawLine(colors.foreground, Offset(0.9f * u, 2.3f * u), Offset(1.9f * u, 3.3f * u), line)
-                        drawLine(colors.foreground, Offset(1.9f * u, 3.3f * u), Offset(3.6f * u, 1.2f * u), line)
-                        drawRect(colors.foreground, Offset(4.6f * u, 4.6f * u), androidx.compose.ui.geometry.Size(3.4f * u, 3.4f * u), style = Stroke(line))
+                        val line = 1.6.dp.toPx()
+                        val inset = line / 2f
+                        drawRect(
+                            colors.foreground,
+                            Offset(inset, inset),
+                            androidx.compose.ui.geometry.Size(size.width - line, size.height - line),
+                            style = Stroke(line),
+                        )
+                        drawLine(colors.foreground, Offset(size.width * 0.24f, size.height * 0.52f), Offset(size.width * 0.44f, size.height * 0.72f), line, StrokeCap.Round)
+                        drawLine(colors.foreground, Offset(size.width * 0.44f, size.height * 0.72f), Offset(size.width * 0.78f, size.height * 0.30f), line, StrokeCap.Round)
                     }
                 }
             }
@@ -1006,6 +1026,8 @@ private fun AppRow(
     highlight: ListHighlight?,
     group: String = "",
     picked: Boolean = false,
+    paletteIndex: Int,
+    customColors: Map<String, Int>,
 ) {
     val reduced = LocalReduceMotion.current
     val away = rememberRowAway(index, listState, openedAt, exiting)
@@ -1034,6 +1056,8 @@ private fun AppRow(
                 enabled = !exiting,
                 longClickLabel = stringResource(R.string.a11y_more_options),
             ),
+        paletteIndex = paletteIndex,
+        customColors = customColors,
     )
 }
 
@@ -1215,13 +1239,27 @@ private val TOGGLE_ROOM = 112.dp
 
 /** One app: its square, then its name. Also drawn over the dimmed list by the context menu. */
 @Composable
-fun AppRowContent(item: AppItem, modifier: Modifier = Modifier, compact: Boolean = LocalCompactList.current) {
+fun AppRowContent(
+    item: AppItem,
+    modifier: Modifier = Modifier,
+    compact: Boolean = LocalCompactList.current,
+    paletteIndex: Int,
+    customColors: Map<String, Int>,
+) {
+    val appIconColor = if (customColors[item.id].let { it == null || it == 0 } && paletteIndex == com.metrowin.launcher.data.AppGridPrefs.PALETTE_APP_ICON && item.glyph == null) {
+        com.metrowin.launcher.ui.components.rememberOriginalIconColor(item)
+    } else {
+        null
+    }
+    val rowTileColor = customColors[item.id]?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) }
+        ?: appIconColor
+        ?: com.metrowin.launcher.data.AppGridPrefs.paletteColor(paletteIndex, item.id)?.let { androidx.compose.ui.graphics.Color(it) }
     CompositionLocalProvider(LocalCompactList provides compact) {
         Row(
             modifier.fillMaxWidth().height(RowHeight).padding(horizontal = pageSide(12.dp)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppSquare(item, SquareSize)
+            AppSquare(item, SquareSize, tileColor = rowTileColor)
             Spacer(Modifier.width(14.dp))
             MetroText(item.label, size = if (compact) 19.sp else 22.sp, modifier = Modifier.weight(1f), highlight = LocalSearchQuery.current)
         }

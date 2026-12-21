@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -124,10 +125,10 @@ internal fun TodayPage(weather: WeatherData?, place: String, blocks: Set<String>
     val today = weather.days.firstOrNull()
     Row(verticalAlignment = Alignment.Bottom) {
         MetroText("${weather.temperature}°", size = 96.sp, modifier = Modifier.testTag("weather:temperature"))
-        MetroText(
-            stringResource(weather.condition.label), size = MetroType.Heading, weight = FontWeight.Normal, maxLines = 2,
-            modifier = Modifier.padding(start = Spacing.Page, bottom = 18.dp),
-        )
+        Column(Modifier.padding(start = Spacing.Page, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MetroWeatherIcon(weather.condition, Modifier.size(46.dp), isDay = weather.isDay)
+            MetroText(stringResource(weather.condition.label), size = MetroType.Heading, weight = FontWeight.Normal, maxLines = 2)
+        }
     }
     val line = listOfNotNull(
         details.feelsLike?.takeIf { WeatherBlock.Details.code in blocks }?.let { stringResource(R.string.weather_feels_like, it) },
@@ -249,6 +250,7 @@ internal fun DaysPage(weather: WeatherData, blocks: Set<String>) {
     Column(Modifier.fillMaxWidth().padding(top = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(Spacing.Page)) {
         weather.days.forEachIndexed { index, day ->
             Row(Modifier.fillMaxWidth().featherIn(index, weather).testTag("weather:day:$index"), verticalAlignment = Alignment.CenterVertically) {
+                MetroWeatherIcon(day.condition, Modifier.padding(end = Spacing.Medium).size(32.dp))
                 Column(Modifier.weight(1f)) {
                     MetroText(day.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()), size = 22.sp, maxLines = 1)
                     MetroText(

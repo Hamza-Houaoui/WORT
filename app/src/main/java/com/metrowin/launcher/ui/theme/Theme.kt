@@ -190,6 +190,8 @@ fun MetroTheme(
     actionBar: ActionBarStyle = ActionBarStyle.Super,
     /** The headings of the sections of the hubs in the large size of Windows Phone. */
     hubHeadings: Boolean = false,
+    /** Set false for embedded miniature previews so they do not overwrite the Activity's system bar icon contrast. */
+    applySystemBars: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     SideEffect { MotionSpeed.factor = speed.coerceIn(0.25f, 4f) }
@@ -205,7 +207,9 @@ fun MetroTheme(
     val density = LocalDensity.current
     val colors = if (highContrast) resolved.colors.highContrast() else resolved.colors
     val top = pageTopColor(resolved.style.kind, colors, resolved.accent, oled && dark)
-    SystemBarIcons(light = pageIsLight(resolved.style.kind, colors, resolved.accent, oled && dark), top = top)
+    if (applySystemBars) {
+        SystemBarIcons(light = pageIsLight(resolved.style.kind, colors, resolved.accent, oled && dark), top = top)
+    }
     CompositionLocalProvider(
         LocalAccent provides resolved.accent,
         LocalMetroColors provides colors.eased(reduceMotion),

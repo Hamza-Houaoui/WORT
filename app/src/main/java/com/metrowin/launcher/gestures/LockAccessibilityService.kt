@@ -84,6 +84,7 @@ class LockAccessibilityService : AccessibilityService() {
             scope.launch { NotificationHub.entries.collect { navBar.notifications(it.size) } }
             scope.launch { com.metrowin.launcher.calls.CallManager.lines.collect { NavActions.callActive = it.isNotEmpty(); navBar.callChanged() } }
         }
+        com.metrowin.launcher.kdeconnect.KdeRemoteCursor.attach(this)
     }
 
     private var watchers: kotlinx.coroutines.CoroutineScope? = null
@@ -130,6 +131,7 @@ class LockAccessibilityService : AccessibilityService() {
         gameBars.set(false)
         navBar.hide()
         statusBar.hide()
+        com.metrowin.launcher.kdeconnect.KdeRemoteCursor.detach()
         if (instance === this) instance = null
         safe = false
         NotificationHub.edgeChanged()

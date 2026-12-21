@@ -91,7 +91,8 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
     LightStrip("lightstrip", R.string.qa_light_strip, Glyph.LightStrip),
     ChargeSeparation("chargeseparation", R.string.qa_charge_separation, Glyph.ChargeBypass),
     GameSpace("gamespace", R.string.qa_game_space, Glyph.Games),
-    ConsoleCast("videoscreen", R.string.qa_console_cast, Glyph.Cast);
+    ConsoleCast("videoscreen", R.string.qa_console_cast, Glyph.Cast),
+    KdeConnect("kdeconnect", R.string.qa_kde_connect, Glyph.KdeConnect);
 
     companion object {
         /** The four buttons on top until the user chooses others. */
@@ -100,7 +101,7 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
         /** The buttons that can be kept on Start as a switch: the ones that have a state to show. */
         val toggles = listOf(
             Wifi, Ringer, Bluetooth, Airplane, MobileData, Flashlight, QuietHours, QuietTimed, Rotation, Location, AutoBrightness,
-            Nfc, DarkMode, NightLight, ReadMode, BatterySaver, CoolingFan, LightStrip, ChargeSeparation,
+            Nfc, DarkMode, NightLight, ReadMode, BatterySaver, CoolingFan, LightStrip, ChargeSeparation, KdeConnect,
         )
 
         /** What the four buttons were in earlier versions: nobody chose those, so they move on to the current default. */
@@ -160,6 +161,7 @@ enum class QuickAction(val id: String, @param:StringRes val label: Int, val glyp
             LiquidCooling -> "cn.nubia.fan.action.LIQUID_COOLING_SETTINGS"
             LightStrip -> "cn.nubia.action.FAN_SETTINGS"
             GameSpace -> Settings.ACTION_APPLICATION_SETTINGS
+            KdeConnect -> com.metrowin.launcher.kdeconnect.KdeConnectActivity.ACTION_KDE_CONNECT
         }
 
         /**
@@ -303,6 +305,7 @@ class QuickActionsController(private val context: Context) {
                 Settings.Global.getInt(context.contentResolver, "switch_main_lamp_enable", -1).takeIf { it >= 0 }?.let { it == 1 }
             QuickAction.ChargeSeparation ->
                 Settings.Global.getInt(context.contentResolver, "charge_separation_switch", -1).takeIf { it >= 0 }?.let { it == 1 }
+            QuickAction.KdeConnect -> com.metrowin.launcher.kdeconnect.KdeConnectManager.isRunning()
             else -> null
         }
     }.getOrNull()
@@ -543,6 +546,19 @@ class QuickActionsController(private val context: Context) {
             }
             QuickAction.ConsoleCast -> {
                 if (!startComponent("cn.nubia.touping", "cn.nubia.touping.HomeActivity") && !openApp("cn.nubia.touping")) start(Settings.ACTION_CAST_SETTINGS)
+                return false
+            }
+            QuickAction.KdeConnect -> {
+                if (!com.metrowin.launcher.kdeconnect.KdeConnectManager.isRunning()) {
+                    com.metrowin.launcher.kdeconnect.KdeConnectManager.startService(context)
+                }
+                runCatching {
+                    context.startActivity(
+                        Intent(context, com.metrowin.launcher.kdeconnect.KdeConnectActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(com.metrowin.launcher.ui.mini.PageTurn.EXTRA, true),
+                    )
+                }
                 return false
             }
         }

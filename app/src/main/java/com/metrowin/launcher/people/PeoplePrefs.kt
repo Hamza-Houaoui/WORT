@@ -49,6 +49,20 @@ class PeoplePrefs(context: Context) {
     var order by text("order", "012")
     private var favouriteKeys by mutableStateOf(prefs.getStringSet("favourites", emptySet()).orEmpty())
     private var callBackRaw by mutableStateOf(prefs.getStringSet("call_back", emptySet()).orEmpty())
+    private var hiddenGoogleRaw by mutableStateOf(prefs.getStringSet("hidden_google_accounts", emptySet()).orEmpty())
+
+    /** Google account emails currently hidden from the People list (empty = all Google accounts shown). */
+    val hiddenGoogleAccounts: Set<String> get() = hiddenGoogleRaw
+
+    fun setHiddenGoogleAccounts(hidden: Set<String>) {
+        hiddenGoogleRaw = hidden
+        prefs.edit().putStringSet("hidden_google_accounts", hidden).apply()
+    }
+
+    fun toggleGoogleAccount(account: String) {
+        val next = if (account in hiddenGoogleRaw) hiddenGoogleRaw - account else hiddenGoogleRaw + account
+        setHiddenGoogleAccounts(next)
+    }
 
     /** Favourites kept here as well as the starred ones of the contacts: the contacts of the phone are only read, never written. */
     fun isFavourite(key: String) = key in favouriteKeys

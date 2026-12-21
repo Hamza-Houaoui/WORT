@@ -92,7 +92,7 @@ private fun StyleChoice(style: ThemeStyle, accent: Color, dark: Boolean, isSelec
             .padding(10.dp),
     ) {
         // Both miniatures above the name, so that the description keeps the whole width (a long German word does not break).
-        MetroTheme(accent = accent, dark = dark, style = style) {
+        MetroTheme(accent = accent, dark = dark, style = style, applySystemBars = false) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Small)) {
                 StylePreview()
                 MiniPreview()
@@ -183,16 +183,24 @@ private fun PaletteSection() {
     val frame = LocalMetroColors.current.foreground
     Column(Modifier.padding(top = Spacing.Medium), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingLabel("Color palettes (Home & App Grid)")
-        MetroButton(
-            if (gridCfg.paletteIndex == -1) "Single accent (active)" else "Use single accent",
-            Modifier.fillMaxWidth().testTag("palette:none"),
-        ) {
-            com.metrowin.launcher.data.AppGridPrefs.update(context) { it.copy(paletteIndex = -1) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetroButton(
+                if (gridCfg.paletteIndex == com.metrowin.launcher.data.AppGridPrefs.PALETTE_SINGLE_ACCENT) "Single accent (active)" else "Single accent",
+                Modifier.weight(1f).testTag("palette:none"),
+            ) {
+                com.metrowin.launcher.data.AppGridPrefs.update(context) { it.copy(paletteIndex = com.metrowin.launcher.data.AppGridPrefs.PALETTE_SINGLE_ACCENT) }
+            }
+            MetroButton(
+                if (gridCfg.paletteIndex == com.metrowin.launcher.data.AppGridPrefs.PALETTE_APP_ICON) "App icon colors (active)" else "App icon colors",
+                Modifier.weight(1f).testTag("palette:app_icon"),
+            ) {
+                com.metrowin.launcher.data.AppGridPrefs.update(context) { it.copy(paletteIndex = com.metrowin.launcher.data.AppGridPrefs.PALETTE_APP_ICON) }
+            }
         }
-        com.metrowin.launcher.data.AppGridPrefs.palettes.chunked(2).forEachIndexed { rowIdx, pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEachIndexed { colIdx, swatches ->
-                    val index = rowIdx * 2 + colIdx
+        com.metrowin.launcher.data.AppGridPrefs.palettes.chunked(3).forEachIndexed { rowIdx, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEachIndexed { colIdx, swatches ->
+                    val index = rowIdx * 3 + colIdx
                     val selected = gridCfg.paletteIndex == index
                     Row(
                         Modifier
@@ -210,7 +218,7 @@ private fun PaletteSection() {
                         }
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

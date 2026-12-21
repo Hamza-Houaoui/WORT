@@ -3,6 +3,7 @@ package com.metrowin.launcher.ui.components
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -26,9 +27,19 @@ val PageMaxWidth = 640.dp
 /** The widest a page with two panes goes (a list and its detail): a tablet, a phone on its side, a folding phone opened. */
 val PageMaxWidthPanes = 1100.dp
 
-/** Margins at both sides that keep the content under [max] on a wide screen; none on a phone held upright. */
+/** Margins at both sides that keep the content under [max] on a wide container, without shrinking narrow panes (e.g. tablet two-pane layouts). */
 @Composable
-fun Modifier.centeredContent(max: Dp = PageMaxWidth): Modifier {
-    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    return padding(horizontal = ((width - max) / 2).coerceAtLeast(0.dp))
+fun Modifier.centeredContent(max: Dp = PageMaxWidth): Modifier = layout { measurable, constraints ->
+    val maxPx = max.roundToPx()
+    val childConstraints = if (constraints.hasBoundedWidth && constraints.maxWidth > maxPx) {
+        constraints.copy(minWidth = minOf(constraints.minWidth, maxPx), maxWidth = maxPx)
+    } else {
+        constraints
+    }
+    val placeable = measurable.measure(childConstraints)
+    val totalWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, placeable.width)
+    val x = ((totalWidth - placeable.width) / 2).coerceAtLeast(0)
+    layout(totalWidth, placeable.height) {
+        placeable.placeRelative(x, 0)
+    }
 }

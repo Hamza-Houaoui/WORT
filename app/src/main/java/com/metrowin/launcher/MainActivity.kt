@@ -100,11 +100,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val frameThread by lazy { HandlerThread("perf-frames").apply { start() } }
+    private var frameThread: HandlerThread? = null
 
     override fun onStart() {
         super.onStart()
-        window.addOnFrameMetricsAvailableListener(frameWatch, Handler(frameThread.looper))
+        val frames = frameThread ?: HandlerThread("perf-frames").apply { start() }.also { frameThread = it }
+        window.addOnFrameMetricsAvailableListener(frameWatch, Handler(frames.looper))
         // The phone stopped the service of the buttons to save battery: said once, with what to do.
         // Looked at a few seconds later: right after the launcher starts the service is still being connected, and it would be told it was stopped.
         window.decorView.postDelayed({
@@ -167,6 +168,12 @@ class MainActivity : ComponentActivity() {
         // (a foldable opened, an external screen).
         touched()
         com.metrowin.launcher.gestures.LockAccessibilityService.launcherFront(true)
+        if (com.metrowin.launcher.kdeconnect.KdeConnectPrefs.read(this).autoStart &&
+            (!com.metrowin.launcher.kdeconnect.KdeConnectManager.isRunning() ||
+                !com.metrowin.launcher.kdeconnect.KdeConnectManager.isServiceAttached())
+        ) {
+            com.metrowin.launcher.kdeconnect.KdeConnectManager.startService(this)
+        }
         timeNextFrame("start.resumeFrame", SystemClock.elapsedRealtime())
     }
 
@@ -179,6 +186,12 @@ class MainActivity : ComponentActivity() {
         window.removeOnFrameMetricsAvailableListener(frameWatch)
         handler.removeCallbacks(idleCheck)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        frameThread?.quitSafely()
+        frameThread = null
+        super.onDestroy()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

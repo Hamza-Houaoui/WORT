@@ -43,7 +43,7 @@ object PeopleActions {
         var written = 0
         keys.chunked(EXPORT_CHUNK).forEach { chunk ->
             val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_MULTI_VCARD_URI, Uri.encode(chunk.joinToString(":") { Uri.decode(it) }))
-            runCatching { context.contentResolver.openInputStream(uri)?.use { it.copyTo(out) }; written += chunk.size }
+            runCatching { context.contentResolver.openInputStream(uri)?.use { it.copyTo(out); written += chunk.size } }
         }
         return written
     }

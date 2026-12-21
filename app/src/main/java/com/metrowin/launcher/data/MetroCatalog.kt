@@ -151,6 +151,7 @@ object MetroCatalog {
         StockApp("notes", R.string.stock_notes, Glyph.Notes),
         StockApp("fdroid", R.string.stock_fdroid, Glyph.FDroid),
         StockApp("todo", R.string.stock_todo, Glyph.Todo, live = LiveKind.Todo),
+        StockApp("kdeconnect", R.string.stock_kdeconnect, Glyph.KdeConnect, live = LiveKind.KdeConnect),
         StockApp("shizukuterminal", R.string.stock_shizukuterminal, Glyph.Terminal),
         StockApp("podcasts", R.string.stock_podcasts, Glyph.Podcasts, pkg("com.google.android.apps.podcasts")),
         StockApp("games", R.string.stock_games, Glyph.Games, pkg("com.google.android.play.games")),

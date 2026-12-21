@@ -124,6 +124,8 @@ internal fun CardView(
     val colors = LocalMetroColors.current
     var confirm by remember { mutableStateOf(false) }
     var full by remember { mutableStateOf(false) }
+    var flipped by remember { mutableStateOf(false) }
+    var revealed by remember { mutableStateOf(false) }
     // The screen is as bright as it goes while a code is shown: a scanner reads it better.
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
@@ -140,14 +142,15 @@ internal fun CardView(
         BoxWithConstraints(Modifier.weight(1f)) {
             val wide = maxWidth.windowClass.isWide
             val panel: @Composable (Modifier) -> Unit = { m ->
-                Column(
-                    m.widthIn(max = 420.dp).fillMaxWidth().graphicsLayer { alpha = opened.value; scaleX = 0.94f + 0.06f * opened.value; scaleY = 0.94f + 0.06f * opened.value }
-                        .background(Color.White).metroPress(onClick = { full = true }).padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CodeImage(card.code, card.format, Modifier.fillMaxWidth())
-                    MetroText(card.code, size = 18.sp, weight = FontWeight.Normal, color = Color.Black, modifier = Modifier.padding(top = 8.dp))
-                }
+                WalletSimulatedCard(
+                    card = card,
+                    flipped = flipped,
+                    revealed = revealed,
+                    onFlip = { flipped = !flipped },
+                    onToggleReveal = { revealed = !revealed },
+                    onFullscreenBarcode = { full = true },
+                    modifier = m.graphicsLayer { alpha = opened.value; scaleX = 0.94f + 0.06f * opened.value; scaleY = 0.94f + 0.06f * opened.value },
+                )
             }
             val details: @Composable (Modifier) -> Unit = { m ->
                 Column(m) {

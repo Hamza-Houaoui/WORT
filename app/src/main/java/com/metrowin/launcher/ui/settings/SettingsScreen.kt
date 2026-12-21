@@ -424,6 +424,7 @@ private fun PageContent(section: SettingsSection, env: SettingsEnv) {
         SettingsSection.Search -> SearchPage(env)
         SettingsSection.MiniApps -> MiniAppsPage()
         SettingsSection.Notifications -> NotificationsPage(env)
+        SettingsSection.Devices -> DevicesPage(env)
         SettingsSection.Privacy -> PrivacyPage(env)
         SettingsSection.Kids -> KidsPage(env)
         SettingsSection.Battery -> BatteryPage(env)

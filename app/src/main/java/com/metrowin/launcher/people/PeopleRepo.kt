@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.Flow
 
 /** Every contact of the phone as the hub shows it, read in one go. */
 @Immutable
-class PeopleSnapshot(val people: List<Person>, val groups: Map<Long, String>) {
+class PeopleSnapshot(
+    val people: List<Person>,
+    val groups: Map<Long, String>,
+    val googleAccounts: List<String> = emptyList(),
+) {
     private val byTail: Map<String, List<Person>> by lazy {
         val map = HashMap<String, MutableList<Person>>()
         people.forEach { p -> p.numbers.forEach { map.getOrPut(PeopleBook.tail(it)) { ArrayList(1) } += p } }
@@ -81,6 +85,41 @@ object PeopleRepo {
         val extra = StringBuilder()
     }
 
+    /**
+     * Phase 1 fast load: reads only basic names, stars and photo URIs from [ContactsContract.Contacts]
+     * so huge contact lists (20k+) appear on screen in ~150-250ms while [read] enriches details in background.
+     */
+    fun readFast(context: Context): PeopleSnapshot {
+        if (!LivePermissions.isGranted(context, LivePermissions.contacts)) return PeopleSnapshot.Empty
+        return runCatching {
+            val out = ArrayList<Person>()
+            context.contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.Contacts._ID, ContactsContract.Contacts.LOOKUP_KEY, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                    ContactsContract.Contacts.STARRED, ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
+                ),
+                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} IS NOT NULL", null,
+                "${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} COLLATE LOCALIZED ASC",
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(2)?.takeIf { it.isNotBlank() } ?: continue
+                    val key = c.getString(1) ?: continue
+                    val id = c.getLong(0)
+                    out += Person(
+                        key = ContactsContract.Contacts.getLookupUri(id, key).toString(),
+                        name = name,
+                        starred = c.getInt(3) == 1,
+                        photoUri = c.getString(4),
+                        sources = ContactSource.ALL,
+                        haystack = name.lowercase(),
+                    )
+                }
+            }
+            PeopleSnapshot(out, emptyMap())
+        }.getOrDefault(PeopleSnapshot.Empty)
+    }
+
     /** The contacts that have a name (those with only an email too), in the order of the language of the phone; empty without the permission to read them. */
     fun read(context: Context): PeopleSnapshot {
         if (!LivePermissions.isGranted(context, LivePermissions.contacts)) return PeopleSnapshot.Empty
@@ -108,10 +147,27 @@ object PeopleRepo {
                 }
             }
             val sources = HashMap<Long, Int>()
+            val googleByContact = HashMap<Long, LinkedHashSet<String>>()
+            val allGoogleAccounts = LinkedHashSet<String>()
             resolver.query(
-                ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts.CONTACT_ID, ContactsContract.RawContacts.ACCOUNT_TYPE),
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts.CONTACT_ID, ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME),
                 "${ContactsContract.RawContacts.DELETED}=0", null, null,
-            )?.use { c -> while (c.moveToNext()) sources.merge(c.getLong(0), ContactSource.of(c.getString(1)).bit, Int::or) }
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val cid = c.getLong(0)
+                    val src = ContactSource.of(c.getString(1))
+                    sources.merge(cid, src.bit, Int::or)
+                    if (src == ContactSource.Google) {
+                        val acct = c.getString(2).orEmpty().trim()
+                        if (acct.isNotEmpty()) {
+                            googleByContact.getOrPut(cid) { LinkedHashSet() } += acct
+                            allGoogleAccounts += acct
+                        }
+                    }
+                }
+            }
+            val sortedGoogle = allGoogleAccounts.sorted()
             val groups = readGroups(context)
             val out = ArrayList<Person>()
             resolver.query(
@@ -133,10 +189,11 @@ object PeopleRepo {
                     out += Person(
                         ContactsContract.Contacts.getLookupUri(id, key).toString(), name, c.getInt(3) == 1, c.getString(4), numbers, emails, a.org,
                         sources[id] ?: ContactSource.Phone.bit, a.groups, a.birthday, PeopleBook.haystackOf(name, numbers, emails, a.org, a.extra.toString()),
+                        googleByContact[id]?.toList().orEmpty(),
                     )
                 }
             }
-            PeopleSnapshot(out, groups)
+            PeopleSnapshot(out, groups, sortedGoogle)
         }.getOrDefault(PeopleSnapshot.Empty)
         cached = snapshot
         return snapshot

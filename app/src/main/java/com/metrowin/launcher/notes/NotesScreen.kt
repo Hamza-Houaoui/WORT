@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import com.metrowin.launcher.ui.components.MetroTextField
 import com.metrowin.launcher.ui.components.DialogFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -78,7 +80,8 @@ fun NotesScreen(openId: String? = null) {
     // What is saved is saved by a scope of its own: when the screen closes with a save under way, the save is not cancelled with it.
     val saver = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
     val lock = remember { Mutex() }
-    val pending = remember { AtomicReference<List<Note>?>(null) }
+    val pending = remember { AtomicReference<List<(List<Note>) -> List<Note>>>(emptyList()) }
+    val syncDebounce = remember { AtomicReference<Job?>(null) }
     var notes by remember { mutableStateOf<List<Note>?>(null) }
     // A file of notes that the key of the phone no longer opens is kept aside; the list says so, and says what can be done.
     var lost by remember { mutableStateOf(false) }
@@ -94,25 +97,34 @@ fun NotesScreen(openId: String? = null) {
 
     fun toastCount(id: Int, count: Int) = MetroToast.show(context, context.resources.getQuantityString(id, count, count))
 
-    /** The notes are what [list] says from now on, and what is on the phone follows: in order, the last list wins, and a save that fails says so once. */
-    fun commit(list: List<Note>) {
-        notes = list
-        pending.set(list)
+    /** The notes are what [change] makes of them from now on, and what is on the phone follows: each change is applied to the latest saved list, so a stale one never overwrites it. */
+    fun commit(change: (List<Note>) -> List<Note>) {
+        notes = change(notes.orEmpty())
+        synchronized(pending) { pending.set(pending.get() + change) }
         saver.launch {
-            lock.withLock {
-                val next = pending.getAndSet(null) ?: return@withLock
-                val saved = store.save(next)
-                withContext(Dispatchers.Main) {
-                    if (!saved && !saveFailed) toast(R.string.notes_save_failed)
-                    saveFailed = !saved
+            val saved: Boolean? = lock.withLock {
+                val changes = synchronized(pending) { pending.get().also { pending.set(emptyList()) } }
+                if (changes.isEmpty()) return@withLock null
+                val latest = store.load()
+                store.save(changes.fold(latest) { acc, apply -> apply(acc) })
+            }
+            if (saved == null) return@launch
+            if (saved) {
+                val job = saver.launch {
+                    delay(2_500L)
+                    runCatching { com.metrowin.launcher.kdeconnect.KdeConnectManager.broadcastEcosystemSyncAsync(context) }
                 }
+                syncDebounce.getAndSet(job)?.cancel()
+            }
+            withContext(Dispatchers.Main) {
+                if (!saved && !saveFailed) toast(R.string.notes_save_failed)
+                saveFailed = !saved
             }
         }
     }
 
     fun replace(note: Note) {
-        val list = notes.orEmpty()
-        commit(if (list.any { it.id == note.id }) list.map { if (it.id == note.id) note else it } else list + note)
+        commit { list -> if (list.any { it.id == note.id }) list.map { if (it.id == note.id) note else it } else list + note }
     }
 
     fun create(): Note = Note(UUID.randomUUID().toString(), created = System.currentTimeMillis(), updated = System.currentTimeMillis())
@@ -128,7 +140,17 @@ fun NotesScreen(openId: String? = null) {
             gone.flatMap { it.files }.forEach(noteFiles::delete)
             noteFiles.prune(kept.flatMap { it.files }.toSet())
         }
-        if (gone.isNotEmpty()) commit(kept)
+        if (gone.isNotEmpty()) {
+            val goneIds = gone.map { it.id }.toSet()
+            commit { list -> list.filter { it.id !in goneIds } }
+        }
+    }
+
+    val ecoSyncVersion by com.metrowin.launcher.ecosystem.EcosystemBackup.syncVersion.collectAsState()
+    LaunchedEffect(ecoSyncVersion, page) {
+        if (ecoSyncVersion > 0L && page is Page.List) {
+            notes = withContext(Dispatchers.IO) { lock.withLock { store.load().also { lost = store.hasUnreadable() } } }
+        }
     }
 
     val backupName = stringResource(R.string.notes_backup_name)
@@ -138,7 +160,7 @@ fun NotesScreen(openId: String? = null) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val raw = context.contentResolver.openOutputStream(uri, "wt")!!
+                    val raw = context.contentResolver.openOutputStream(uri, "wt") ?: error("Cannot open stream")
                     (if (sealWith == null) raw else NoteSeal.seal(raw, sealWith)).use { NoteBackup.write(snapshot, it, noteFiles::file, backupNote) { note -> sketchPng(note.strokes, paper = note.paper) } }
                 }.isSuccess
             }
@@ -155,7 +177,7 @@ fun NotesScreen(openId: String? = null) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    BufferedInputStream(context.contentResolver.openInputStream(uri)!!).use { raw ->
+                    BufferedInputStream(context.contentResolver.openInputStream(uri) ?: error("Cannot open stream")).use { raw ->
                         val source = if (sealedWith == null) raw else NoteSeal.open(raw, sealedWith)
                         NoteBackup.read(source) { name, file -> noteFiles.restore(name, file) }
                     }
@@ -164,7 +186,7 @@ fun NotesScreen(openId: String? = null) {
             val incoming = result.getOrNull()
             when {
                 incoming != null -> {
-                    commit(NoteBackup.merge(notes.orEmpty(), incoming))
+                    commit { current -> NoteBackup.merge(current, incoming) }
                     toastCount(R.plurals.notes_restore_done, incoming.size)
                 }
                 result.exceptionOrNull() is SealException -> toast(R.string.notes_wrong_password)
@@ -177,7 +199,7 @@ fun NotesScreen(openId: String? = null) {
         scope.launch {
             val sealed = withContext(Dispatchers.IO) {
                 runCatching {
-                    BufferedInputStream(context.contentResolver.openInputStream(uri)!!).use { raw ->
+                    BufferedInputStream(context.contentResolver.openInputStream(uri) ?: error("Cannot open stream")).use { raw ->
                         raw.mark(NoteSeal.headSize)
                         NoteSeal.isSealed(ByteArray(NoteSeal.headSize).also { raw.read(it) })
                     }
@@ -223,21 +245,30 @@ fun NotesScreen(openId: String? = null) {
             noteFiles = noteFiles,
             saveFailed = saveFailed,
             onOpen = ::open,
-            onNew = { val n = create(); replace(n); page = Page.Edit(n.id) },
-            onNewSketch = { val n = create(); replace(n); page = Page.Sketch(n.id) },
+            onNew = { val n = create(); notes = notes.orEmpty() + n; page = Page.Edit(n.id) },
+            onNewSketch = { val n = create(); notes = notes.orEmpty() + n; page = Page.Sketch(n.id) },
             onBackup = {
                 if (prefs.on(NotePrefs.SEAL)) { password = ""; ask = Ask.Backup } else backup.launch("$backupName-" + java.time.LocalDate.now() + ".zip")
             },
             onRestore = { restore.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             lost = lost && notes.orEmpty().isEmpty(),
             onDiscard = { scope.launch(Dispatchers.IO) { store.discardUnreadable(); lost = false } },
-            onBin = { ids, on -> commit(notes.orEmpty().map { if (it.id in ids) it.copy(deleted = if (on) System.currentTimeMillis() else 0L) else it }) },
+            onBin = { ids, on ->
+                val now = System.currentTimeMillis()
+                commit { list -> list.map { if (it.id in ids) it.copy(deleted = if (on) now else 0L, updated = now) else it } }
+            },
             onForever = { ids ->
                 val gone = notes.orEmpty().filter { it.id in ids }
-                gone.flatMap { it.files }.forEach(noteFiles::delete)
-                commit(notes.orEmpty().filter { it.id !in ids })
+                commit { list -> list.filter { it.id !in ids } }
+                saver.launch {
+                    gone.flatMap { it.files }.forEach(noteFiles::delete)
+                    com.metrowin.launcher.ecosystem.SyncTombstones.recordDeleted(context, "notes", ids)
+                }
             },
-            onPin = { ids, on -> commit(notes.orEmpty().map { if (it.id in ids) it.copy(pinned = on) else it }) },
+            onPin = { ids, on ->
+                val now = System.currentTimeMillis()
+                commit { list -> list.map { if (it.id in ids) it.copy(pinned = on, updated = now) else it } }
+            },
         )
     }
     val detailPane: @Composable (Page) -> Unit = { open ->
@@ -258,22 +289,38 @@ fun NotesScreen(openId: String? = null) {
                     onChange = ::replace,
                     onSketch = { page = Page.Sketch(note.id) },
                     onDelete = {
-                        if (prefs.on(NotePrefs.BIN)) commit(notes.orEmpty().map { if (it.id == note.id) it.copy(deleted = System.currentTimeMillis()) else it })
-                        else {
+                        val now = System.currentTimeMillis()
+                        if (prefs.on(NotePrefs.BIN)) {
+                            commit { list -> list.map { if (it.id == note.id) it.copy(deleted = now, updated = now) else it } }
+                        } else {
                             // The note leaves the list now, and its files when the banner that offers to bring it back is gone.
                             // shortcut: closing the app in those seconds leaves the files of the note on the phone, unseen; upgrade with a sweep of orphans.
-                            commit(notes.orEmpty().filter { it.id != note.id })
-                            MetroToast.show(context, context.getString(R.string.notes_deleted), context.getString(R.string.undo)) { commit(notes.orEmpty() + note) }
+                            saver.launch {
+                                com.metrowin.launcher.ecosystem.SyncTombstones.recordDeleted(context, "notes", listOf(note.id), now)
+                            }
+                            commit { list -> list.filter { it.id != note.id } }
+                            MetroToast.show(context, context.getString(R.string.notes_deleted), context.getString(R.string.undo)) {
+                                saver.launch {
+                                    com.metrowin.launcher.ecosystem.SyncTombstones.clearDeleted(context, "notes", listOf(note.id))
+                                }
+                                commit { list ->
+                                    val restored = note.copy(updated = System.currentTimeMillis())
+                                    if (list.any { it.id == note.id }) list.map { if (it.id == note.id) restored else it } else list + restored
+                                }
+                            }
                             scope.launch {
                                 delay(BANNER_MS + 1_000L)
-                                if (notes.orEmpty().none { it.id == note.id }) note.files.forEach(noteFiles::delete)
+                                if (notes.orEmpty().none { it.id == note.id }) {
+                                    withContext(Dispatchers.IO) { note.files.forEach(noteFiles::delete) }
+                                }
                             }
                         }
                         page = Page.List
                     },
                     onClose = {
                         // A note with nothing in it is not kept.
-                        if (note.isBlank) commit(notes.orEmpty().filter { it.id != note.id })
+                        val current = notes.orEmpty().firstOrNull { it.id == note.id } ?: note
+                        if (current.isBlank) commit { list -> list.filter { it.id != note.id } }
                         page = Page.List
                     },
                 )

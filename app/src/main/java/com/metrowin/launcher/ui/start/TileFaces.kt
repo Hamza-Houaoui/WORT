@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ val LocalTileNames = androidx.compose.runtime.staticCompositionLocalOf { true }
 fun tileCount(item: AppItem, live: LiveTileData, notifications: Int): Int = when (item.live) {
     LiveKind.Phone -> maxOf(live.missedCalls, notifications)
     LiveKind.Mail -> maxOf(live.unreadMail, notifications)
+    LiveKind.KdeConnect -> maxOf(com.metrowin.launcher.kdeconnect.KdeConnectManager.state.value.connectedCount, notifications)
     else -> notifications
 }
 
@@ -194,6 +196,7 @@ fun TileFace(
                     LiveKind.News -> NewsFace(item, size, width, height, live.news, seed)
                     LiveKind.Finance -> FinanceFace(item, size, width, height, live.finance)
                     LiveKind.Todo -> TodoFace(item, size, width, height, live.todo)
+                    LiveKind.KdeConnect -> KdeConnectFace(item, size, width, height)
                     // Only the info tile reads the photos of this day, and it shows them itself.
                     LiveKind.Memories -> StaticFace(item, size, width, height)
                     LiveKind.Phone, LiveKind.Messages, LiveKind.Mail, null -> {
@@ -221,6 +224,37 @@ fun TileFace(
                 (item.live == null || item.live == LiveKind.Phone || item.live == LiveKind.Messages || item.live == LiveKind.Mail)
             if (!iconic && !hasMediaControls) CountBadge(count, size, Modifier.align(if (cardsTile) Alignment.BottomEnd else Alignment.TopEnd))
         }
+    }
+}
+
+@Composable
+private fun KdeConnectFace(item: AppItem, size: TileSize, width: Dp, height: Dp) {
+    val state by com.metrowin.launcher.kdeconnect.KdeConnectManager.state.collectAsState()
+    val connected = state.devices.filter { it.online && it.paired }
+    val pairedCount = state.devices.count { it.paired }
+    if (size == TileSize.Small || (connected.isEmpty() && !state.running && pairedCount == 0)) {
+        StaticFace(item, size, width, height)
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
+        val rows = if (size == TileSize.Large) 5 else 2
+        Column(Modifier.padding(start = FACE_MARGIN, top = FACE_MARGIN, end = FACE_MARGIN, bottom = 30.dp)) {
+            if (connected.isNotEmpty()) {
+                connected.take(rows).forEach { peer ->
+                    val line = buildString {
+                        append(peer.name)
+                        peer.batteryPercent?.let { append(" · $it%${if (peer.batteryCharging) "⚡" else ""}") }
+                    }
+                    MetroText(line, size = if (size == TileSize.Large) 18.sp else 15.sp, weight = FontWeight.Normal, maxLines = 1)
+                }
+            } else {
+                MetroText(if (state.running) "ready" else "stopped", size = 18.sp, weight = FontWeight.Light, maxLines = 1)
+                if (pairedCount > 0) {
+                    MetroText("$pairedCount paired", size = 14.sp, weight = FontWeight.Normal, maxLines = 1)
+                }
+            }
+        }
+        TileLabel(item.label, Modifier.align(Alignment.BottomStart))
     }
 }
 

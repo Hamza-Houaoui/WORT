@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,18 @@ fun StartFeaturesSettings(env: SettingsEnv) {
             label = stringResource(R.string.start_panels), checked = s.twoPanels,
             onChange = { v -> env.onChange { it.copy(twoPanels = v) } },
             hint = stringResource(R.string.start_panels_hint), tag = "start:panels", id = "start.panels",
+        )
+        val gridCtx = androidx.compose.ui.platform.LocalContext.current
+        val gridCfg by androidx.compose.runtime.remember(gridCtx) {
+            com.metrowin.launcher.data.AppGridPrefs.state(gridCtx)
+        }.collectAsState()
+        ToggleSetting(
+            label = "Windows 8 Start (tablet)",
+            checked = gridCfg.win8Mode,
+            onChange = { v -> com.metrowin.launcher.data.AppGridPrefs.update(gridCtx) { it.copy(win8Mode = v) } },
+            hint = "Horizontal Start screen with right sidebar (Apps, Search, Settings, Wi-Fi, Battery, Time) on large screens",
+            tag = "start:win8",
+            id = "start.win8",
         )
         ToggleSetting(
             label = stringResource(R.string.start_collection), checked = s.collectionTiles,

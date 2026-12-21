@@ -23,6 +23,8 @@ data class Person(
     val birthday: String? = null,
     /** Name, numbers, emails, company, note and address, folded, for the search: built once, not at every key typed. */
     val haystack: String = "",
+    /** Distinct Google account names (emails) holding this contact, if any. */
+    val googleAccounts: List<String> = emptyList(),
 )
 
 /** The pure part of the People hub: how names are listed, found and compared. Nothing here touches Android. */
@@ -114,7 +116,7 @@ object PeopleBook {
             val ids = list.map { it.key }.sorted().joinToString("|")
             if (list.size > 1 && seen.add(ids)) groups += list
         }
-        people.groupBy { fold(it.name).trim() }.values.forEach(::add)
+        people.filter { fold(it.name).trim().isNotEmpty() }.groupBy { fold(it.name).trim() }.values.forEach(::add)
         people.flatMap { p -> p.numbers.map { tail(it) to p } }.filter { it.first.length >= MIN_TAIL }.groupBy({ it.first }, { it.second }).values.forEach { add(it.distinctBy(Person::key)) }
         return groups
     }

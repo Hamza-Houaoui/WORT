@@ -57,10 +57,9 @@ class NewTilesUiTest : ScreenshotBase() {
     private fun solid(argb: Int): ImageBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(argb) }.asImageBitmap()
 
     private fun widthOf(size: TileSize): Dp = when (size) {
-        TileSize.Small -> 96.dp
-        TileSize.Medium -> 200.dp
-        TileSize.Wide -> 408.dp
-        TileSize.Large -> 408.dp
+        TileSize.Small, TileSize.Tall -> 96.dp
+        TileSize.Short, TileSize.Medium -> 200.dp
+        TileSize.Slim, TileSize.Wide, TileSize.Large -> 408.dp
     }
 
     private fun heightOf(size: TileSize): Dp = if (size == TileSize.Small) 96.dp else 200.dp

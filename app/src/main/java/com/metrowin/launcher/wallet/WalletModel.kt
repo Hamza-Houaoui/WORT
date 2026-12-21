@@ -25,7 +25,7 @@ enum class CodeFormat(val zxing: BarcodeFormat, val twoDimensional: Boolean) {
     }
 }
 
-enum class CardKind { Loyalty, Ticket, Other }
+enum class CardKind { Loyalty, Ticket, Bank, Id, DriverLicense, Document, Other }
 
 enum class SortMode { Name, Expiry, LastUsed, MostUsed }
 
@@ -49,6 +49,25 @@ data class Card(
     val favorite: Boolean = false,
     val lastUsed: Long = 0L,
     val uses: Int = 0,
+    val subType: String = "",
+    val holder: String = "",
+    val secondaryNumber: String = "",
+    val dateText: String = "",
+    val issuer: String = "",
+    val photoPath: String = "",
+    val logoPath: String = "",
+    val surname: String = "",
+    val birthDate: String = "",
+    val gender: String = "",
+    val nationality: String = "",
+    val fatherName: String = "",
+    val motherName: String = "",
+    val address: String = "",
+    val profession: String = "",
+    val issueDate: String = "",
+    val bloodType: String = "",
+    val licenseClasses: String = "",
+    val updated: Long = 0L,
 )
 
 /** What the wallet does with cards. Pure but for the pictures, which need the bitmap classes of Android only to be read. */
@@ -72,6 +91,17 @@ object Wallet {
         val height = if (format.twoDimensional) 0 else 1
         MultiFormatWriter().encode(code, format.zxing, width, height, hints)
     }.getOrNull()
+
+    fun detectBankBrand(number: String): String {
+        val digits = number.filter { it.isDigit() }
+        return when {
+            digits.startsWith("4") -> "Visa"
+            digits.take(2).toIntOrNull() in 51..55 || digits.take(4).toIntOrNull() in 2221..2720 -> "Mastercard"
+            digits.startsWith("34") || digits.startsWith("37") -> "Amex"
+            digits.startsWith("9792") -> "Troy"
+            else -> ""
+        }
+    }
 
     fun valid(code: String, format: CodeFormat): Boolean = code.isNotBlank() && code.length <= MAX_CODE && matrix(code, format) != null
 
@@ -143,7 +173,13 @@ object Wallet {
             array.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("code", it.code).put("format", it.format.name).put("kind", it.kind.name)
                     .put("expiry", it.expiry).put("note", it.note).put("color", it.color).put("created", it.created)
-                    .put("favorite", it.favorite).put("lastUsed", it.lastUsed).put("uses", it.uses),
+                    .put("favorite", it.favorite).put("lastUsed", it.lastUsed).put("uses", it.uses)
+                    .put("subType", it.subType).put("holder", it.holder).put("secondaryNumber", it.secondaryNumber)
+                    .put("dateText", it.dateText).put("issuer", it.issuer).put("photoPath", it.photoPath).put("logoPath", it.logoPath)
+                    .put("surname", it.surname).put("birthDate", it.birthDate).put("gender", it.gender).put("nationality", it.nationality)
+                    .put("fatherName", it.fatherName).put("motherName", it.motherName).put("address", it.address).put("profession", it.profession)
+                    .put("issueDate", it.issueDate).put("bloodType", it.bloodType).put("licenseClasses", it.licenseClasses)
+                    .put("updated", it.updated),
             )
         }
     }.toString()
@@ -157,18 +193,46 @@ object Wallet {
                 Card(
                     id = o.getString("id").take(64), name = o.getString("name").take(MAX_NAME), code = o.getString("code").take(MAX_CODE), format = format,
                     kind = runCatching { CardKind.valueOf(o.optString("kind", "Loyalty")) }.getOrDefault(CardKind.Loyalty),
-                    expiry = o.optLong("expiry"), note = o.optString("note").take(MAX_NOTE), color = o.optInt("color").coerceIn(0, MAX_ACCENT), created = o.optLong("created"),
+                    expiry = o.optLong("expiry"), note = o.optString("note").take(MAX_NOTE), color = o.optInt("color").let { c -> if ((c ushr 24) != 0) c else c.coerceIn(0, MAX_ACCENT) }, created = o.optLong("created"),
                     favorite = o.optBoolean("favorite"), lastUsed = o.optLong("lastUsed"), uses = o.optInt("uses").coerceAtLeast(0),
+                    subType = o.optString("subType").take(40),
+                    holder = o.optString("holder").take(80),
+                    secondaryNumber = o.optString("secondaryNumber").take(80),
+                    dateText = o.optString("dateText").take(32),
+                    issuer = o.optString("issuer").take(80),
+                    photoPath = o.optString("photoPath").take(260),
+                    logoPath = o.optString("logoPath").take(260),
+                    surname = o.optString("surname").take(80),
+                    birthDate = o.optString("birthDate").take(32),
+                    gender = o.optString("gender").take(24),
+                    nationality = o.optString("nationality").take(40),
+                    fatherName = o.optString("fatherName").take(80),
+                    motherName = o.optString("motherName").take(80),
+                    address = o.optString("address").take(160),
+                    profession = o.optString("profession").take(80),
+                    issueDate = o.optString("issueDate").take(32),
+                    bloodType = o.optString("bloodType").take(24),
+                    licenseClasses = o.optString("licenseClasses").take(64),
+                    updated = o.optLong("updated"),
                 )
             }.getOrNull()
         }
     }.getOrDefault(emptyList())
 
-    /** [incoming] joined to [existing]: a card with the same id is replaced by the incoming one, the others are added. */
+    /** [incoming] joined to [existing]: newer timestamp wins per card id, ties prefer incoming. */
     fun merge(existing: List<Card>, incoming: List<Card>): List<Card> {
         val byId = LinkedHashMap<String, Card>()
         existing.forEach { byId[it.id] = it }
-        incoming.forEach { byId[it.id] = it }
+        incoming.forEach { card ->
+            val cur = byId[card.id]
+            if (cur == null) {
+                byId[card.id] = card
+            } else {
+                val inTime = maxOf(card.updated, card.lastUsed, card.created)
+                val curTime = maxOf(cur.updated, cur.lastUsed, cur.created)
+                if (inTime >= curTime) byId[card.id] = card
+            }
+        }
         return byId.values.take(MAX_CARDS)
     }
 

@@ -326,6 +326,13 @@ internal object SettingsInfoTable {
         "live.transition" to R.string.info_live_transition,
         "live.published" to R.string.info_live_published,
         "backup.every" to R.string.info_backup_every,
+        "devices.service" to R.string.info_devices_service,
+        "devices.name" to R.string.info_devices_name,
+        "devices.autostart" to R.string.info_devices_autostart,
+        "devices.notifs" to R.string.info_devices_notifs,
+        "devices.clipboard" to R.string.info_devices_clipboard,
+        "devices.open" to R.string.info_devices_open,
+        "devices.pin" to R.string.info_devices_pin,
     )
 
     /** The text of the settings that are made from a list (the switches of a mini app, the blocks of the weather tile), by the start of their id. */

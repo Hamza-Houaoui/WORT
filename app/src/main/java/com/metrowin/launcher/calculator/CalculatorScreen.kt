@@ -186,11 +186,15 @@ private fun ColumnScope.CalculatorBody(session: CalcSession, options: CalcOption
     ) {
         Column(Modifier.fillMaxSize()) {
             PivotHeader(titles, pager, Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp))
+            var currencyTrigger by remember { mutableIntStateOf(0) }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
                 when (page) {
-                    0 -> CalcPage(view, options, act, menu)
+                    0 -> CalcPage(view, options, act, menu) {
+                        currencyTrigger++
+                        scope.launch { pager.animateScrollToPage(2) }
+                    }
                     1 -> HistoryPage(view, options, act, menu) { act { recall(it) }; scope.launch { pager.animateScrollToPage(0) } }
-                    2 -> ConverterPage(options, menu)
+                    2 -> ConverterPage(options, menu, openCurrencySignal = currencyTrigger)
                     else -> ToolsPage(menu) { text -> act { insert(text) }; scope.launch { pager.animateScrollToPage(0) } }
                 }
             }
@@ -230,7 +234,7 @@ private fun OptionsDialog(options: CalcOptions, onClose: () -> Unit) {
 }
 
 @Composable
-private fun CalcPage(view: CalcSession.View, options: CalcOptions, act: (CalcSession.() -> Unit) -> Unit, menu: List<AppBarItem>) {
+private fun CalcPage(view: CalcSession.View, options: CalcOptions, act: (CalcSession.() -> Unit) -> Unit, menu: List<AppBarItem>, onOpenCurrency: () -> Unit) {
     val colors = LocalMetroColors.current
     val keysLook = options[CalcOption.KeysLook]
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -254,6 +258,7 @@ private fun CalcPage(view: CalcSession.View, options: CalcOptions, act: (CalcSes
                 buildList {
                     if (!wide) add(AppBarItem("ƒ", stringResource(if (options.scientific) R.string.calc_standard else R.string.calc_scientific)) { options.keepScientific(!options.scientific) })
                     add(AppBarItem(if (view.angle == CalcEngine.Angle.Degrees) "°" else "㎭", stringResource(if (view.angle == CalcEngine.Angle.Degrees) R.string.calc_degrees else R.string.calc_radians)) { act { toggleAngle() } })
+                    add(AppBarItem("$", stringResource(R.string.calc_kind_currency)) { onOpenCurrency() })
                 },
                 Modifier.background(colors.background),
                 menu = menu,

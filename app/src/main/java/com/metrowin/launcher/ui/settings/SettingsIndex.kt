@@ -9,6 +9,7 @@ import com.metrowin.launcher.data.SearchIndex
 import com.metrowin.launcher.ui.settings.SettingsSection.Accessibility
 import com.metrowin.launcher.ui.settings.SettingsSection.Actions
 import com.metrowin.launcher.ui.settings.SettingsSection.Apps
+import com.metrowin.launcher.ui.settings.SettingsSection.Devices
 import com.metrowin.launcher.ui.settings.SettingsSection.Backup
 import com.metrowin.launcher.ui.settings.SettingsSection.Battery
 import com.metrowin.launcher.ui.settings.SettingsSection.Gestures
@@ -381,6 +382,15 @@ object SettingsIndex {
         // --- profiles
         e("profile.pause", Profiles, R.string.profile_pause, "work profile", "private space", "pause", "profilo di lavoro", "spazio privato", "pausa"),
         e("profile.showapps", Profiles, R.string.profile_show_apps, "work apps", "private apps", "app di lavoro", "app private"),
+
+        // --- devices (KDE Connect)
+        e("devices.service", Devices, R.string.devices_service_title, "kde connect", "pc", "service", "dispositivi", "servizio"),
+        e("devices.name", Devices, R.string.devices_name_title, "kde connect", "device name", "nome dispositivo"),
+        e("devices.autostart", Devices, R.string.devices_autostart_title, "kde connect", "autostart", "boot", "avvio"),
+        e("devices.notifs", Devices, R.string.devices_notifs_title, "kde connect", "notifications", "sync", "notifiche"),
+        e("devices.clipboard", Devices, R.string.devices_clipboard_title, "kde connect", "clipboard", "appunti"),
+        e("devices.open", Devices, R.string.devices_open_title, "kde connect", "touchpad", "media", "commands", "tailscale", "devices"),
+        e("devices.pin", Devices, R.string.devices_pin_title, "kde connect", "pin", "start", "home", "tile"),
 
         // --- backup + sync
         e("backup.folder", Backup, R.string.backup_folder, "drive", "directory", "cartella", "salvataggio"),

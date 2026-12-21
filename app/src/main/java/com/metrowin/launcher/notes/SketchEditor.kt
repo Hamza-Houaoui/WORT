@@ -6,8 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,10 +37,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
@@ -203,17 +210,57 @@ fun SketchEditor(initial: List<Stroke>, initialPaper: Int, prefs: NotePrefs, onD
                 }
             }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+        var zoom by remember { mutableFloatStateOf(1f) }
+        var pan by remember { mutableStateOf(Offset.Zero) }
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(8.dp)
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pressed = event.changes.count { it.pressed }
+                            if (pressed >= 2) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val nextZoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                                val maxOffset = (size.width.toFloat() * (nextZoom - 1f)) * 0.65f
+                                zoom = nextZoom
+                                pan = if (nextZoom <= 1.01f) {
+                                    Offset.Zero
+                                } else {
+                                    Offset(
+                                        (pan.x + panChange.x).coerceIn(-maxOffset, maxOffset),
+                                        (pan.y + panChange.y).coerceIn(-maxOffset * 1.4f, maxOffset * 1.4f),
+                                    )
+                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
             val pageWidth = minOf(maxWidth, maxHeight * (SketchPage.WIDTH / SketchPage.HEIGHT))
             Canvas(
                 Modifier
                     .size(pageWidth, pageWidth * (SketchPage.HEIGHT / SketchPage.WIDTH))
+                    .graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = pan.x
+                        translationY = pan.y
+                    }
                     .testTag("sketch:page")
                     .semantics { contentDescription = pageDescription }
                     .background(SketchPaper)
                     .pointerInput(pencil, ink, width, stylusOnly) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
+                            if (currentEvent.changes.count { it.pressed } >= 2) return@awaitEachGesture
                             if (down.type == PointerType.Stylus) stylusSeen = true
                             // With a pen in hand, a hand resting on the screen draws nothing.
                             if (stylusOnly && stylusSeen && down.type != PointerType.Stylus) return@awaitEachGesture
@@ -228,6 +275,7 @@ fun SketchEditor(initial: List<Stroke>, initialPaper: Int, prefs: NotePrefs, onD
                                     val before = strokes
                                     val start = before[index]
                                     drag(down.id) { change ->
+                                        if (currentEvent.changes.count { it.pressed } >= 2) return@drag
                                         change.consume()
                                         val here = at(change.position)
                                         val shifted = SketchGeometry.moved(start, here.x - first.x, here.y - first.y)
@@ -239,7 +287,10 @@ fun SketchEditor(initial: List<Stroke>, initialPaper: Int, prefs: NotePrefs, onD
                                     val before = strokes
                                     fun erase(p: Pt) { strokes = strokes.filterNot { SketchGeometry.hit(it, p.x, p.y, 22f) } }
                                     erase(first)
-                                    drag(down.id) { change -> change.consume(); erase(at(change.position)) }
+                                    drag(down.id) { change ->
+                                        if (currentEvent.changes.count { it.pressed } >= 2) return@drag
+                                        change.consume(); erase(at(change.position))
+                                    }
                                     if (strokes.size != before.size) { undo = (undo + listOf(before)).takeLast(60); redo = emptyList() }
                                 }
                                 tool == Tool.Text -> {
@@ -258,7 +309,12 @@ fun SketchEditor(initial: List<Stroke>, initialPaper: Int, prefs: NotePrefs, onD
                                     live = head
                                     tick++
                                     val freehand = tool == Tool.Pen || tool == Tool.Highlighter
+                                    var abortedForZoom = false
                                     drag(down.id) { change ->
+                                        if (currentEvent.changes.count { it.pressed } >= 2) {
+                                            abortedForZoom = true
+                                            return@drag
+                                        }
                                         change.consume()
                                         val p = at(change.position)
                                         if (freehand) { if (livePoints.size < NoteCodec.MAX_POINTS) livePoints += p } else { livePoints.clear(); livePoints += first; livePoints += p }
@@ -267,7 +323,7 @@ fun SketchEditor(initial: List<Stroke>, initialPaper: Int, prefs: NotePrefs, onD
                                     val points = livePoints.toList()
                                     live = null
                                     // A tap with a shape draws nothing; with the pen or the marker it is a dot.
-                                    if (freehand || points.size >= 2 && points[1] != first) commit(strokes + head.copy(points = points))
+                                    if (!abortedForZoom && (freehand || points.size >= 2 && points[1] != first)) commit(strokes + head.copy(points = points))
                                 }
                             }
                         }
@@ -277,6 +333,19 @@ fun SketchEditor(initial: List<Stroke>, initialPaper: Int, prefs: NotePrefs, onD
                 drawStrokes(strokes)
                 // Reading the counter here is what draws the line again at each move.
                 if (tick >= 0) live?.let { drawStroke(it.copy(points = livePoints), size.width / SketchPage.WIDTH) }
+            }
+            if (zoom > 1.01f || pan != Offset.Zero) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(colors.background.copy(alpha = 0.8f))
+                        .border(1.dp, colors.subtle)
+                        .clickable { zoom = 1f; pan = Offset.Zero }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    MetroText("${(zoom * 100).toInt()}% · reset", size = 11.sp, color = colors.foreground)
+                }
             }
         }
         AppBar(

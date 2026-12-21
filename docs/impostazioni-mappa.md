@@ -18,6 +18,7 @@ Due livelli: la **radice** elenca le categorie (icona, nome, una riga, la "i" co
 | app e icone | lista app, icone, ricerca | La lista delle app, gli icon pack e l’icona di ogni app, e la casella di ricerca |
 | mini app | mini app | Gli interruttori di Messaggi, Mail, Calendario e delle altre app integrate nel launcher |
 | notifiche | notifiche | Chi le legge, banner, risposte, gruppi, filtri e suoni |
+| dispositivi | dispositivi | KDE Connect: PC associati, touchpad, media, comandi, appunti e notifiche |
 | privacy e sicurezza | protezione, angolo bambini | App delle banche, app bloccate e angolo bambini |
 | batteria | batteria | Risparmio energetico e cosa fa il launcher quando non è sullo schermo |
 | accessibilità | accessibilità | Dimensione e spessore del testo, carattere, meno movimento, più contrasto, TalkBack |
@@ -423,6 +424,18 @@ Due livelli: la **radice** elenca le categorie (icona, nome, una riga, la "i" co
 | impostazione | id | pagina vecchia | pagina nuova |
 |---|---|---|---|
 | croccantini per Maty | `tip.kofi` | nuova | mancia › mancia |
+
+### dispositivi
+
+| impostazione | id | pagina vecchia | pagina nuova |
+|---|---|---|---|
+| Servizio KDE Connect | `devices.service` | — (nuova) | dispositivi › dispositivi |
+| Nome dispositivo | `devices.name` | — (nuova) | dispositivi › dispositivi |
+| Avvio automatico | `devices.autostart` | — (nuova) | dispositivi › dispositivi |
+| Inoltra notifiche al PC | `devices.notifs` | — (nuova) | dispositivi › dispositivi |
+| Sincronizza appunti | `devices.clipboard` | — (nuova) | dispositivi › dispositivi |
+| Apri hub KDE Connect | `devices.open` | — (nuova) | dispositivi › dispositivi |
+| Aggiungi tile a Start | `devices.pin` | — (nuova) | dispositivi › dispositivi |
 
 ## Spostamenti
 

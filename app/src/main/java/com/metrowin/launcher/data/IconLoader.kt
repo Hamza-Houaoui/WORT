@@ -43,17 +43,52 @@ class IconLoader(context: Context) {
 
     /** The colour of each icon as a tile colour (0: the icon has none worth a colour), kept so an icon is read once. */
     private val tileColors = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val originalIconColors = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     /** The colour the icon of [item] is about, darkened to carry white text; null for a grey icon or one that is not loaded. */
     suspend fun tileColor(item: AppItem): Int? {
         tileColors[item.id]?.let { return it.takeIf { c -> c != 0 } }
-        val bitmap = load(item, COLOR_SAMPLE) ?: return null
+        val raw = originalIconColor(item) ?: return null
+        val color = DominantColor.forTile(raw)
+        tileColors[item.id] = color
+        return color
+    }
+
+    /** Exact dominant colour extracted from the app's original coloured icon (even when Metro White Icons is enabled). */
+    suspend fun originalIconColor(item: AppItem): Int? {
+        originalIconColors[item.id]?.let { return it.takeIf { c -> c != 0 } }
+        val bitmap = loadOriginalBitmap(item, COLOR_SAMPLE) ?: return null
         val color = withContext(Dispatchers.Default) {
             val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
-            DominantColor.of(pixels)?.let(DominantColor::forTile) ?: 0
+            DominantColor.of(pixels) ?: 0
         }
-        tileColors[item.id] = color
+        originalIconColors[item.id] = color
         return color.takeIf { it != 0 }
+    }
+
+    private suspend fun loadOriginalBitmap(item: AppItem, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
+        val drawable = when (val launch = item.launch) {
+            is Launch.Activity -> runCatching { iconOf(launch) }.getOrNull()
+            else -> item.packageName?.let { pkg -> runCatching { pm.getApplicationIcon(pkg) }.getOrNull() }
+        } ?: return@withContext null
+        runCatching { renderOriginal(drawable, sizePx) }.getOrNull()
+    }
+
+    private fun renderOriginal(drawable: Drawable, size: Int): Bitmap {
+        val bitmap = createBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        if (drawable is AdaptiveIconDrawable) {
+            val full = (size * ADAPTIVE_CANVAS / ADAPTIVE_VISIBLE).roundToInt()
+            val offset = -(full - size) / 2
+            listOfNotNull(drawable.background, drawable.foreground).forEach { layer ->
+                layer.setBounds(offset, offset, offset + full, offset + full)
+                layer.draw(canvas)
+            }
+        } else {
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+        }
+        return bitmap
     }
 
     /** The icon pack in use, or null for the icons of the apps. */
@@ -116,7 +151,10 @@ class IconLoader(context: Context) {
     fun evict(ids: Set<String>) {
         if (ids.isEmpty()) return
         cache.snapshot().keys.filter { it.substringBeforeLast('@') in ids }.forEach(cache::remove)
-        ids.forEach(tileColors::remove)
+        ids.forEach {
+            tileColors.remove(it)
+            originalIconColors.remove(it)
+        }
         revision++
     }
 
@@ -161,8 +199,8 @@ class IconLoader(context: Context) {
         val activity = item.launch as? Launch.Activity ?: return loadPackageIcon(item, sizePx)
         val key = key(item, sizePx)
         cache.get(key)?.let { return it }
-        val file = activity.component.packageName.let { diskFile(item, sizePx, it) }
         val bitmap = withContext(Dispatchers.IO) {
+            val file = activity.component.packageName.let { diskFile(item, sizePx, it) }
             readDisk(file) ?: runCatching {
                 val pick = IconPick.parse(picks[item.id])
                 val custom = if (pick?.pack == "file" && pick.drawable != null) {

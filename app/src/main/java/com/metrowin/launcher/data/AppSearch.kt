@@ -161,5 +161,6 @@ object SearchAliases {
         Glyph.LiquidCooling -> listOf("liquid", "cooling", "raffreddamento")
         Glyph.LightStrip -> listOf("light", "rgb", "lamp", "led")
         Glyph.ChargeBypass -> listOf("charge", "bypass", "separation", "power")
+        Glyph.KdeConnect -> listOf("kde", "connect", "devices", "pc", "laptop", "touchpad", "clipboard", "tailscale", "dispositivi")
     }
 }

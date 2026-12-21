@@ -40,6 +40,7 @@ enum class SettingsCategory(
     Apps(R.string.cat_apps, R.string.cat_apps_desc, Glyph.Store, R.string.cat_apps_kw, R.string.info_cat_apps),
     Mini(R.string.cat_mini, R.string.cat_mini_desc, Glyph.Office, R.string.cat_mini_kw, R.string.info_cat_mini),
     Notifications(R.string.cat_notifications, R.string.cat_notifications_desc, Glyph.Bell, R.string.cat_notifications_kw, R.string.info_cat_notifications),
+    Devices(R.string.cat_devices, R.string.cat_devices_desc, Glyph.KdeConnect, R.string.cat_devices_kw, R.string.info_cat_devices),
     Privacy(R.string.cat_privacy, R.string.cat_privacy_desc, Glyph.Vpn, R.string.cat_privacy_kw, R.string.info_cat_privacy),
     Battery(R.string.cat_battery, R.string.cat_battery_desc, Glyph.Battery, R.string.cat_battery_kw, R.string.info_cat_battery),
     Access(R.string.cat_access, R.string.cat_access_desc, Glyph.Brightness, R.string.cat_access_kw, R.string.info_cat_access),
@@ -95,6 +96,9 @@ enum class SettingsSection(
 
     // notifications
     Notifications(SettingsCategory.Notifications, R.string.sec_notifications, R.string.sec_notifications_desc, R.string.kw_notifications),
+
+    // devices
+    Devices(SettingsCategory.Devices, R.string.sec_devices, R.string.sec_devices_desc, R.string.kw_devices),
 
     // privacy and security
     Privacy(SettingsCategory.Privacy, R.string.sec_privacy, R.string.sec_privacy_desc, R.string.kw_privacy),
@@ -251,4 +255,6 @@ class SettingsEnv(
     val notificationPackages: Set<String> = emptySet(),
     /** Opens the page of Android where the sound and the vibration of an app's notifications are chosen. */
     val onAppNotificationSettings: (String) -> Unit = {},
+    /** Pins the KDE Connect live tile to the Start screen. */
+    val onPinKdeConnect: () -> Unit = {},
 )
